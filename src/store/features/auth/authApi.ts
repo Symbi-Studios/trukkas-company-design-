@@ -1,8 +1,8 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
-import { baseApi, refreshSession, unwrapApiResponseData } from '../../api/baseApi';
+import { baseApi, unwrapApiResponseData } from '../../api/baseApi';
+import { addCompanyAccountAction, loginAction, logoutAction, redeemInviteAction, signUpAction, verifyTwoFactorAction } from '../../../lib/auth/actions';
 import { setCredentials } from './authSlice';
-import { companySession } from './authSession';
-import { companyFormBody, companyFormView, isAdultDate, registrationTermsConsent } from './onboardingContracts';
+import { companyFormBody, companyFormView, registrationTermsConsent } from './onboardingContracts';
 import { otpMetadata } from '../../api/otpContracts';
 
 const post = (url, body) => ({ url, method: 'POST', body });
@@ -61,80 +61,23 @@ function resentOtp(response) {
   return { data: { otp: { length: otp.length, expiresAt, resendAvailableAt, retryAfterSeconds: otp.retryAfterSeconds,
     remainingResends, remainingAttempts } } };
 }
-let pendingRegistration = null;
 
 export const authFailureCode = (error) => error?.data?.code ?? unwrapApiResponseData(error?.data)?.code;
 const existingRegistration = (result) => authFailureCode(result.error) === 'EMAIL_ALREADY_REGISTERED'
   ? { data: { companyAccountRequired: true } } : result;
 
-function loginChallenge(response, purpose) {
-  const data = unwrapApiResponseData(response);
-  if (data?.twoFactorRequired !== true) return null;
-  if (typeof data.challengeId !== 'string' || !data.challengeId.trim() || !['TOTP', 'SMS'].includes(data.method)
-    || timestamp(data.expiresAt) === null || timestamp(data.expiresAt) <= Date.now()) {
-    return unavailable('The API did not return a valid sign-in challenge. Please sign in again.');
+// The sign-in steps run on the Next.js server (lib/auth/actions.ts) and set the cookies there.
+// This turns their answer into what the screens already expect from these mutations.
+// A server failure with the backend's own body keeps that body, so the screens still read error.data.code.
+function fromAction(result) {
+  if (!result.ok) {
+    return result.body !== undefined
+      ? { error: { status: result.status, data: result.body } }
+      : unavailable(result.message);
   }
-  return { data: { twoFactorRequired: true, challenge: { id: data.challengeId, method: data.method === 'SMS' ? 'sms' : 'app', maskedPhone: typeof data.maskedPhone === 'string' ? data.maskedPhone : null, codeSent: typeof data.codeSent === 'boolean' ? data.codeSent : null, expiresAt: data.expiresAt, purpose } } };
-}
-
-function twoFactorBody({ challengeId, code, backupCode }) {
-  if (typeof challengeId !== 'string' || !challengeId.trim()) return null;
-  if (typeof backupCode === 'string' && /^[A-Z0-9]{4}-?[A-Z0-9]{4}$/i.test(backupCode.trim())) return { challengeId, backupCode: backupCode.trim().replace(/-/g, '').toUpperCase().replace(/^(.{4})(.{4})$/, '$1-$2') };
-  return typeof code === 'string' && /^\d{6}$/.test(code) ? { challengeId, code } : null;
-}
-
-async function companyLoginResult(response, baseQuery) {
-  return loginChallenge(response, 'companyLogin') ?? sessionFromResponse(response, baseQuery, true);
-}
-
-async function addCompanyFromSession(response, password, identifier, baseQuery) {
-  const session = unwrapApiResponseData(response);
-  if (session?.user?.role === 'TRUCKER') return companyLoginResult(response, baseQuery);
-  if (!['FORWARDER', 'DRIVER'].includes(session?.user?.role) || !session.user.id
-    || typeof session.accessToken !== 'string' || !session.accessToken.trim()
-    || typeof session.refreshToken !== 'string' || !session.refreshToken.trim()) {
-    return unavailable('The API did not confirm your existing account. Please sign in again.');
-  }
-  // The existing account's tokens remain inside this request. Only a confirmed
-  // company session may enter the company app's auth state or storage.
-  const added = await baseQuery({ ...post('/auth/accounts', { role: 'TRUCKER', password }), headers: { authorization: 'Bearer ' + session.accessToken } });
-  if (added.error) {
-    if (authFailureCode(added.error) === 'ACCOUNT_ROLE_EXISTS') {
-      const login = await baseQuery(post('/auth/login', { identifier, password, accountRole: 'TRUCKER' }));
-      return login.error ? login : companyLoginResult(login.data, baseQuery);
-    }
-    return added;
-  }
-  if (unwrapApiResponseData(added.data)?.user?.role !== 'TRUCKER') return unavailable('The API did not confirm the new trucking account. Sign in to resume company setup.');
-  return companyLoginResult(added.data, baseQuery);
-}
-
-async function sessionFromResponse(response, baseQuery, resumeCompanySelection = false) {
-  const data = unwrapApiResponseData(response);
-  if (typeof data?.accessToken !== 'string' || !data.accessToken.trim()
-    || typeof data?.refreshToken !== 'string' || !data.refreshToken.trim() || !data?.user?.id) {
-    return unavailable('The API did not return a complete session. Please sign in again.');
-  }
-  const headers = { authorization: `Bearer ${data.accessToken}` };
-  let profile = await baseQuery({ url: '/profile', headers });
-  if (profile.error) return profile;
-  const user = unwrapApiResponseData(profile.data)?.user;
-  // Resume an interrupted company signup without recreating the account. Never
-  // change an existing INDIVIDUAL account or a team member's account type.
-  if (resumeCompanySelection && !data.user.actualUserId && user?.id === data.user.id && user.role === 'TRUCKER'
-    && user.truckerType === null && user.onboarding?.complete === false) {
-    const selected = await baseQuery({ ...post('/auth/register/trucker-type', { truckerType: 'COMPANY' }), headers });
-    if (selected.error) return selected;
-    profile = await baseQuery({ url: '/profile', headers });
-    if (profile.error) return profile;
-  }
-  const access = await baseQuery({ url: '/team/me', headers: { authorization: `Bearer ${data.accessToken}` } });
-  if (access.error) return access;
-  try {
-    return { data: companySession(data, unwrapApiResponseData(profile.data)?.user, unwrapApiResponseData(access.data)) };
-  } catch (error) {
-    return unavailable(error.message);
-  }
+  if (result.kind === 'session') return { data: { account: result.session.account, activeCompanyId: result.session.activeCompanyId } };
+  if (result.kind === 'twoFactor') return { data: { twoFactorRequired: true, challenge: result.challenge } };
+  return { data: { companyAccountRequired: true, availableRoles: result.availableRoles } };
 }
 
 function onboardingAccount(user, companyId, companyProfile) {
@@ -159,12 +102,12 @@ function onboardingAccount(user, companyId, companyProfile) {
 }
 
 async function storeSession(_arg, { dispatch, getState, queryFulfilled }) {
-  const previousToken = getState().auth.refreshToken;
+  const previousAccount = getState().auth.account;
   try {
     const { data } = await queryFulfilled;
-    if (getState().auth.refreshToken !== previousToken) return;
-    if (!data?.account || !data.accessToken || !data.refreshToken) return;
-    dispatch(setCredentials(data));
+    if (getState().auth.account !== previousAccount) return;
+    if (!data?.account || !data.activeCompanyId) return;
+    dispatch(setCredentials({ account: data.account, activeCompanyId: data.activeCompanyId }));
     // Cached company data and permissions belong to the previous session.
     dispatch(baseApi.util.resetApiState());
   } catch {
@@ -208,22 +151,14 @@ export const authApi = baseApi.injectEndpoints({
   overrideExisting: process.env.NODE_ENV === 'development',
   endpoints: (builder) => ({
     loginAccount: builder.mutation({
-      async queryFn({ email, password }, _api, _options, baseQuery) {
-        const result = await baseQuery(post('/auth/login', { identifier: email.trim(), password, accountRole: 'TRUCKER' }));
-        if (authFailureCode(result.error) === 'NO_ACCOUNT_FOR_ROLE') {
-          const roles = unwrapApiResponseData(result.error.data)?.availableRoles;
-          return { data: { companyAccountRequired: true, availableRoles: Array.isArray(roles) ? roles.filter((role) => ['FORWARDER', 'DRIVER'].includes(role)) : [] } };
-        }
-        return result.error ? result : companyLoginResult(result.data, baseQuery);
+      async queryFn({ email, password }) {
+        return fromAction(await loginAction({ email, password }));
       },
       onQueryStarted: storeSession,
     }),
     verifyTwoFactorLogin: builder.mutation({
-      async queryFn(values, _api, _options, baseQuery) {
-        const body = twoFactorBody(values);
-        if (!body) return unavailable('Enter a six-digit authenticator code or an eight-character backup code.');
-        const result = await baseQuery(post('/auth/2fa/verify', body));
-        return result.error ? result : sessionFromResponse(result.data, baseQuery, true);
+      async queryFn(values) {
+        return fromAction(await verifyTwoFactorAction(values));
       },
       onQueryStarted: storeSession,
     }),
@@ -239,30 +174,8 @@ export const authApi = baseApi.injectEndpoints({
       },
     }),
     addCompanyAccount: builder.mutation({
-      async queryFn({ email, password, challengeId, challengePurpose, code, backupCode }, _api, _options, baseQuery) {
-        if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email.trim()) || typeof password !== 'string' || !password) return unavailable('Enter your existing Trukkas email and current password.');
-        const identifier = email.trim();
-        if (challengeId) {
-          const body = twoFactorBody({ challengeId, code, backupCode });
-          if (!body) return unavailable('Enter a six-digit authenticator code or an eight-character backup code.');
-          const verified = await baseQuery(post('/auth/2fa/verify', body));
-          if (verified.error) return verified;
-          return challengePurpose === 'companyLogin' ? sessionFromResponse(verified.data, baseQuery, true) : addCompanyFromSession(verified.data, password, identifier, baseQuery);
-        }
-        // A retry after a partial success resumes the account already created.
-        const company = await baseQuery(post('/auth/login', { identifier, password, accountRole: 'TRUCKER' }));
-        if (!company.error) return companyLoginResult(company.data, baseQuery);
-        if (authFailureCode(company.error) !== 'NO_ACCOUNT_FOR_ROLE') return company;
-        const roles = unwrapApiResponseData(company.error.data)?.availableRoles;
-        let existing = await baseQuery(post('/auth/login', { identifier, password }));
-        if (authFailureCode(existing.error) === 'ACCOUNT_SELECTION_REQUIRED') {
-          // Either existing role can authorize adding the missing company role.
-          const role = Array.isArray(roles) ? ['FORWARDER', 'DRIVER'].find((item) => roles.includes(item)) : null;
-          if (!role) return existing;
-          existing = await baseQuery(post('/auth/login', { identifier, password, accountRole: role }));
-        }
-        if (existing.error) return existing;
-        return loginChallenge(existing.data, 'addCompanyAccount') ?? addCompanyFromSession(existing.data, password, identifier, baseQuery);
+      async queryFn(values) {
+        return fromAction(await addCompanyAccountAction(values));
       },
       onQueryStarted: storeSession,
     }),
@@ -300,39 +213,8 @@ export const authApi = baseApi.injectEndpoints({
       },
     }),
     signUpAccount: builder.mutation({
-      async queryFn({ firstName, lastName, email, password, dateOfBirth, sessionToken, acceptedTerms }, _api, _options, baseQuery) {
-        if (acceptedTerms !== true) return unavailable('Accept the terms to continue.');
-        if (typeof firstName !== 'string' || !firstName.trim() || typeof lastName !== 'string' || !lastName.trim() || !dateOfBirth || !sessionToken) {
-          return unavailable('Enter your first and last name, date of birth, and verify your phone before creating an account.');
-        }
-        if (!isAdultDate(dateOfBirth)) return unavailable('You must be at least 18 years old to register.');
-        if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email.trim()) || typeof password !== 'string' || password.length < 8) {
-          return unavailable('Enter a valid email and a password with at least 8 characters.');
-        }
-        let result = pendingRegistration?.sessionToken === sessionToken ? { data: pendingRegistration.response } : null;
-        if (!result) result = await baseQuery(post('/auth/register/create-account', {
-          sessionToken, firstName: firstName.trim(), lastName: lastName.trim(),
-          dateOfBirth, email: email.trim().toLowerCase(), password, confirmPassword: password, acceptedTerms,
-        }));
-        if (result.error) return existingRegistration(result);
-        const data = unwrapApiResponseData(result.data);
-        if (typeof data?.accessToken !== 'string' || !data.accessToken.trim()
-          || typeof data?.refreshToken !== 'string' || !data.refreshToken.trim() || data.user?.role !== 'TRUCKER') {
-          return unavailable('The API did not return a trucking account session. Please sign in again.');
-        }
-        pendingRegistration = { sessionToken, response: result.data, selected: pendingRegistration?.sessionToken === sessionToken && pendingRegistration.selected };
-        const selected = pendingRegistration.selected ? { data: {} } : await baseQuery({
-          ...post('/auth/register/trucker-type', { truckerType: 'COMPANY' }),
-          headers: { authorization: `Bearer ${data.accessToken}` },
-        });
-        if (selected.error) return unavailable('Your account was created, but company setup could not be completed. Retry verification to continue company setup; do not register again.');
-        pendingRegistration.selected = true;
-        const session = await sessionFromResponse(result.data, baseQuery);
-        if (!session.error) {
-          session.data.account.registrationTermsConsent = true;
-          pendingRegistration = null;
-        }
-        return session;
+      async queryFn(values) {
+        return fromAction(await signUpAction(values));
       },
       onQueryStarted: storeSession,
     }),
@@ -432,17 +314,11 @@ export const authApi = baseApi.injectEndpoints({
       },
       onQueryStarted: syncOnboardingAccount,
     }),
-    refreshAccount: builder.mutation<{ refreshed: boolean }, void>({
-      async queryFn(_arg, api, options) {
-        const result = await refreshSession(api, options);
-        return result.status === 'success' ? { data: { refreshed: true } }
-          : { error: result.error || { status: 'CUSTOM_ERROR', error: 'The session changed. Please try again.' } };
-      },
-    }),
     logoutAccount: builder.mutation({
-      async queryFn(_arg, _api, _options, baseQuery) {
-        const result = await baseQuery(post('/auth/logout'));
-        return result.error ? result : confirmedMessage(result.data, 'The API did not confirm server logout.');
+      // The cookies are cleared on the Next.js server whatever the backend says.
+      async queryFn() {
+        const { serverConfirmed } = await logoutAction();
+        return serverConfirmed ? { data: { confirmed: true } } : unavailable('The API did not confirm server logout.');
       },
     }),
     acceptAccountInvite: builder.mutation({
@@ -457,25 +333,8 @@ export const authApi = baseApi.injectEndpoints({
       },
     }),
     redeemCompanyInvite: builder.mutation({
-      async queryFn({ code, firstName, lastName, phone, password }, _api, _options, baseQuery) {
-        const number = typeof phone === 'string' ? phone.replace(/[\s()-]/g, '') : '';
-        if (typeof code !== 'string' || !code.trim()
-          || typeof firstName !== 'string' || !firstName.trim()
-          || typeof lastName !== 'string' || !lastName.trim()
-          || !/^(?:\+234|0)\d{10}$/.test(number)
-          || typeof password !== 'string' || password.length < 8) {
-          return unavailable('Enter your invite code, first and last name, Nigerian phone number, and a password with at least eight characters.');
-        }
-        const result = await baseQuery(post('/team/invites/redeem', {
-          code: code.trim(), firstName: firstName.trim(), lastName: lastName.trim(),
-          phone: number, countryCode: '+234', password,
-        }));
-        if (result.error) return result;
-        const session = await sessionFromResponse(result.data, baseQuery);
-        const memberId = unwrapApiResponseData(result.data)?.user?.actualUserId;
-        return session.error || session.data?.account.isOwner !== false || !memberId || session.data.account.actualUserId !== memberId
-          ? unavailable('Your invitation was redeemed, but your company session could not be opened. Sign in with your new password to continue; ask your company admin if access is still unavailable.')
-          : session;
+      async queryFn(values) {
+        return fromAction(await redeemInviteAction(values));
       },
       onQueryStarted: storeSession,
     }),
@@ -513,7 +372,7 @@ export const authApi = baseApi.injectEndpoints({
 export const {
   useLoginAccountMutation, useVerifyTwoFactorLoginMutation, useResendTwoFactorLoginCodeMutation, useAddCompanyAccountMutation, useCheckAccountEmailMutation,
   useStartAccountRegistrationMutation, useResendAccountCodeMutation, useVerifyAccountPhoneMutation,
-  useSignUpAccountMutation, useSaveOnboardingCompanyMutation, useFinishCompanyOnboardingMutation, useRefreshAccountMutation,
+  useSignUpAccountMutation, useSaveOnboardingCompanyMutation, useFinishCompanyOnboardingMutation,
   useLazyGetOnboardingStatusQuery, useRetryCompanyVerificationMutation,
   useLogoutAccountMutation, useForgotAccountPasswordMutation, useResetAccountPasswordMutation,
   useAcceptAccountInviteMutation, useRedeemCompanyInviteMutation,

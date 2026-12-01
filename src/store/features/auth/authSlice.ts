@@ -9,18 +9,15 @@ export interface CompanyAccount {
   [key: string]: unknown;
 }
 
+// No tokens here: they live in httpOnly cookies that only the Next.js server can read.
 export interface AuthState {
   account: CompanyAccount | null;
   activeCompanyId: string | null;
-  accessToken: string | null;
-  refreshToken: string | null;
 }
 
 const initialState: AuthState = {
   account: null,
   activeCompanyId: null,
-  accessToken: null,
-  refreshToken: null,
 };
 
 const authSlice = createSlice({
@@ -28,11 +25,9 @@ const authSlice = createSlice({
   initialState,
   reducers: {
     setCredentials(state, action: PayloadAction<Partial<AuthState>>) {
-      const { account, activeCompanyId, accessToken, refreshToken } = action.payload;
+      const { account, activeCompanyId } = action.payload;
       if (account !== undefined) state.account = account;
       if (activeCompanyId !== undefined) state.activeCompanyId = activeCompanyId;
-      if (accessToken !== undefined) state.accessToken = accessToken;
-      if (refreshToken !== undefined) state.refreshToken = refreshToken;
     },
     setActiveCompany(state, action: PayloadAction<string | null>) {
       state.activeCompanyId = action.payload;

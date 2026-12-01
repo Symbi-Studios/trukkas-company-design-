@@ -3,8 +3,8 @@ import { companyFormView, registrationTermsConsent, type CompanyUserData } from 
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null;
 
 // The company-facing API identifies a company by its trucker user ID.
-export function companySession(session: { user: { id: string }; accessToken: string; refreshToken: string }, profile: CompanyProfile | null, access: CompanyAccess | null) {
-  const user = session.user;
+// Runs on the Next.js server. The tokens never come in here: it only turns the profile and the team access into the account.
+export function companySession(user: { id: string }, profile: CompanyProfile | null, access: CompanyAccess | null) {
   if (!profile || profile.id !== user.id || profile.role !== 'TRUCKER' || profile.truckerType !== 'COMPANY') {
     throw new Error('This account does not have a confirmed trucking-company profile. Use your company account or contact support.');
   }
@@ -46,10 +46,10 @@ export function companySession(session: { user: { id: string }; accessToken: str
     contactName: text(profile.contactName),
     onboardingCompany: companyFormView(profile),
   };
-  return { account, activeCompanyId: profile.id, accessToken: session.accessToken, refreshToken: session.refreshToken };
+  return { account, activeCompanyId: profile.id };
 }
 
-interface CompanyProfile extends CompanyUserData {
+export interface CompanyProfile extends CompanyUserData {
   id: string; role: string; truckerType: string;
   firstName?: unknown; middleName?: unknown; lastName?: unknown;
   contactName?: unknown; email?: unknown; phone?: unknown; businessName?: unknown;
@@ -59,7 +59,7 @@ interface CompanyProfile extends CompanyUserData {
   kyc?: { rejectionReason?: unknown } | null;
   onboarding?: { complete?: unknown; nextStep?: unknown } | null;
 }
-interface CompanyAccess {
+export interface CompanyAccess {
   companyId: string; userId: string; isOwner: boolean;
   role?: { id?: unknown; name?: unknown } | null; permissions?: unknown;
 }

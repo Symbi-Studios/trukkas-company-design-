@@ -6,7 +6,7 @@ import { baseApi, unwrapApiResponseData } from '../../api/baseApi';
 const unavailable = (error) => ({ error: { status: 'CUSTOM_ERROR', error } });
 const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 const identity = (api) => JSON.stringify([api.getState().auth.account?.id, api.getState().auth.account?.actualUserId, api.getState().auth.activeCompanyId]);
-const signedIn = (api) => (api.getState().auth.accessToken && api.getState().auth.account?.id ? null : unavailable('Sign in to send feedback.'));
+const signedIn = (api) => (api.getState().auth.account?.id ? null : unavailable('Sign in to send feedback.'));
 
 export const FEEDBACK_TYPES = [
   { value: 'SUGGESTION', label: 'Suggestion', icon: 'lightbulb', hint: 'An idea to make Trukkas better' },

@@ -4,6 +4,7 @@ import { clearSession, setCredentials } from '../auth/authSlice';
 import { profileApi } from '../profile/profileApi';
 import { companyFormView } from '../auth/onboardingContracts';
 import { onboardingApi, bankRequestResult, syncOnboardingBank } from '../auth/onboardingApi';
+import { logoutAction } from '../../../lib/auth/actions';
 
 const text = (value) => typeof value === 'string' && value.trim() ? value.trim() : null;
 const bool = (value) => typeof value === 'boolean' ? value : null;
@@ -193,11 +194,16 @@ export const settingsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanySett
         if (result.error) return result;
         return text(unwrapApiResponseData(result.data)?.message) ? { data: { changed: true } } : settingsUnavailable('The API did not confirm the password change. Please sign in again before retrying.');
       },
-      async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
-        const accountId = getState().auth.account?.id, token = getState().auth.refreshToken;
+            async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
+        const accountId = getState().auth.account?.id;
         try {
           await queryFulfilled;
-          if (getState().auth.account?.id === accountId && getState().auth.refreshToken === token) { dispatch(clearSession()); dispatch(baseApi.util.resetApiState()); }
+          // A password change ends the session. Clear the cookies on the Next.js server too, not only the browser state.
+          if (getState().auth.account?.id === accountId) {
+            await logoutAction();
+            dispatch(clearSession());
+            dispatch(baseApi.util.resetApiState());
+          }
         } catch { /* The form shows the error. */ }
       },
     }),

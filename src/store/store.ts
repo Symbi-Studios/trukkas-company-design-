@@ -1,33 +1,20 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { baseApi } from './api/baseApi';
 import { authReducer } from './features/auth/authSlice';
-import { persistAuth, readStoredAuth } from './features/auth/authStorage';
 
 // The App Router renders on the server too, so create a store per layout instance.
+// The signed-in company comes from the Next.js server (see StoreProvider and layout.tsx).
+// Nothing is read from or written to the browser's storage, and Redux holds no token.
 export function makeStore() {
-  const storedAuth = readStoredAuth();
-  const store = configureStore({
+  return configureStore({
     reducer: {
       auth: authReducer,
       [baseApi.reducerPath]: baseApi.reducer,
     },
-    preloadedState: storedAuth ? { auth: storedAuth } : undefined,
     middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(baseApi.middleware),
-    // Keep tokens out of Redux DevTools history; persistence is handled below.
+    // The store holds the company's account details, so keep it out of Redux DevTools history.
     devTools: false,
   });
-
-  if (typeof window !== 'undefined') {
-    let previousAuth = store.getState().auth;
-    store.subscribe(() => {
-      const nextAuth = store.getState().auth;
-      if (nextAuth === previousAuth) return;
-      previousAuth = nextAuth;
-      persistAuth(nextAuth);
-    });
-  }
-
-  return store;
 }
 
 export type AppStore = ReturnType<typeof makeStore>;

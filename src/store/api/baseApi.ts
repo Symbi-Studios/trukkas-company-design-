@@ -1,15 +1,16 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import { clearSession, setCredentials } from '../features/auth/authSlice';
+import { clearSession } from '../features/auth/authSlice';
 import { getApiErrorMessage } from './getApiErrorMessage';
 import { pinLockoutView } from './pinContracts';
 
-const configuredBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://trukkas-backend.onrender.com/api/v1';
-const baseUrl = configuredBaseUrl.replace(/\/+$/, '');
+// The browser never calls the Trukkas backend. It calls this route on the app's own Next.js server,
+// which adds the token from the httpOnly cookie (see app/api/backend/[...path]/route.ts).
+const baseUrl = '/api/backend';
 const apiLoggingDisabled = String(process.env.NEXT_PUBLIC_API_LOGGING ?? '').trim().toLowerCase() === 'false';
 const apiLoggingEnabled = process.env.NODE_ENV !== 'production' && !apiLoggingDisabled;
 const publicEndpoints = new Set([
-  'loginAccount', 'verifyTwoFactorLogin', 'resendTwoFactorLoginCode', 'addCompanyAccount', 'signUpAccount', 'refreshAccount', 'forgotAccountPassword', 'resetAccountPassword',
+  'loginAccount', 'verifyTwoFactorLogin', 'resendTwoFactorLoginCode', 'addCompanyAccount', 'signUpAccount', 'forgotAccountPassword', 'resetAccountPassword',
   'checkAccountEmail', 'startAccountRegistration', 'resendAccountCode', 'verifyAccountPhone',
   'acceptAccountInvite', 'redeemCompanyInvite',
 ]);
@@ -19,20 +20,7 @@ const reauthExcludedPaths = new Set([
   '/auth/forgot-password',
   '/auth/reset-password',
 ]);
-const retryableAfterRefresh = new Set(['markNotificationsRead', 'markAllNotificationsRead']);
-
-const rawBaseQuery = fetchBaseQuery({
-  baseUrl,
-  prepareHeaders(headers, { endpoint, getState }) {
-    const token = getState().auth.accessToken;
-    if (token && !publicEndpoints.has(endpoint)) headers.set('authorization', `Bearer ${token}`);
-    return headers;
-  },
-});
-
-// A refresh request must not carry an expired access token.
-const refreshBaseQuery = fetchBaseQuery({ baseUrl });
-let activeRefresh = null;
+const rawBaseQuery = fetchBaseQuery({ baseUrl, credentials: 'same-origin' });
 
 let requestSequence = 0;
 
@@ -60,9 +48,9 @@ function requestUrlForLog(args) {
     url += (url.includes('?') ? '&' : '?') + params.toString();
   }
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url, 'http://app.local');
     for (const key of [...parsed.searchParams.keys()]) if (privateLogField.test(key) || /search|plate/i.test(key)) parsed.searchParams.set(key, '[REDACTED]');
-    return parsed.href;
+    return parsed.origin === 'http://app.local' ? parsed.pathname + parsed.search : parsed.href;
   } catch { return url; }
 }
 
@@ -157,15 +145,11 @@ async function runLoggedBaseQuery(query, args, api, extraOptions, label = api.en
   return result;
 }
 
-function isTerminalRefreshError(error) {
-  const status = error?.status === 'PARSING_ERROR' ? error.originalStatus : error?.status;
-  return [400, 401, 403, 422].includes(status);
-}
-
-function clearExpiredSession(api, expectedRefreshToken) {
-  if (expectedRefreshToken && api.getState().auth.refreshToken !== expectedRefreshToken) return;
+// The route handler already tried to renew the session, so a 401 that reaches here means it is over.
+function clearExpiredSession(api) {
   api.dispatch(clearSession());
   api.dispatch(baseApi.util.resetApiState());
+  if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) window.location.assign('/login?expired=1');
 }
 
 export function unwrapApiResponseData(response) {
@@ -177,46 +161,6 @@ export function unwrapApiResponseData(response) {
     data = data.data;
   }
   return data;
-}
-
-async function performRefresh(refreshToken, api, extraOptions) {
-  const result = await runLoggedBaseQuery(refreshBaseQuery, {
-    url: '/auth/refresh',
-    method: 'POST',
-    body: { refreshToken },
-  }, api, extraOptions, 'refreshAccount');
-
-  // A logout or newer login may have happened while the request was in flight.
-  if (api.getState().auth.refreshToken !== refreshToken) return { status: 'stale' };
-  if (result.error) {
-    if (isTerminalRefreshError(result.error)) clearExpiredSession(api, refreshToken);
-    return { status: 'failed', error: result.error };
-  }
-  const data = unwrapApiResponseData(result.data);
-  if (typeof data?.accessToken !== 'string' || !data.accessToken.trim()) {
-    clearExpiredSession(api, refreshToken);
-    return { status: 'failed', error: { status: 'CUSTOM_ERROR', error: 'The refresh response is missing session details.' } };
-  }
-
-  api.dispatch(setCredentials({
-    accessToken: data.accessToken,
-    refreshToken: typeof data.refreshToken === 'string' && data.refreshToken.trim() ? data.refreshToken : refreshToken,
-  }));
-  return { status: 'success' };
-}
-
-export function refreshSession(api, extraOptions) {
-  const refreshToken = api.getState().auth.refreshToken;
-  if (!refreshToken) return Promise.resolve({ status: 'failed', error: { status: 401, data: { message: 'Please sign in again.' } } });
-
-  if (!activeRefresh || activeRefresh.refreshToken !== refreshToken) {
-    const entry = { refreshToken, promise: performRefresh(refreshToken, api, extraOptions) };
-    activeRefresh = entry;
-    void entry.promise.finally(() => {
-      if (activeRefresh === entry) activeRefresh = null;
-    });
-  }
-  return activeRefresh.promise;
 }
 
 const pinSession = (api) => {
@@ -244,45 +188,25 @@ function syncPinSecurity(result, args, api, session) {
   api.dispatch(baseApi.util.invalidateTags(['AuthOnboardingSecurity']));
 }
 
-async function baseQueryWithReauth(args, api, extraOptions) {
+async function baseQueryWithSession(args, api, extraOptions) {
   const session = pinSession(api);
-  const requestToken = api.getState().auth.accessToken;
-  let result = await runLoggedBaseQuery(rawBaseQuery, args, api, extraOptions);
+  const result = await runLoggedBaseQuery(rawBaseQuery, args, api, extraOptions);
   syncPinSecurity(result, args, api, session);
   const path = (typeof args === 'string' ? args : args.url).split('?')[0];
-  const method = (typeof args === 'string' ? 'GET' : args.method || 'GET').toUpperCase();
-  const safeToRetry = ['GET', 'HEAD', 'OPTIONS'].includes(method) || retryableAfterRefresh.has(api.endpoint);
 
   // This 401 is a rejected financial approval, not an expired login session.
   if (['TRANSACTION_PIN_INVALID', 'TRANSACTION_PIN_LOCKED'].includes(unwrapApiResponseData(result.error?.data)?.code)) return result;
   if (path === '/profile/password' && result.error?.status === 401 && unwrapApiResponseData(result.error.data)?.message === 'Current password is incorrect') return result;
   if (result.error?.status !== 401 || publicEndpoints.has(api.endpoint) || reauthExcludedPaths.has(path)) return result;
 
-  // A pending request from another company or member must not refresh or end
-  // the session that replaced it.
-  if (pinSession(api) !== session) return result;
-  const currentToken = api.getState().auth.accessToken;
-  if (safeToRetry && currentToken && currentToken !== requestToken) {
-    return runLoggedBaseQuery(rawBaseQuery, args, api, extraOptions, `${api.endpoint} (retry)`);
-  }
-  if (!api.getState().auth.refreshToken) {
-    clearExpiredSession(api);
-    return result;
-  }
-
-  const refresh = await refreshSession(api, extraOptions);
-  if (pinSession(api) !== session) return result;
-  if (refresh.status === 'success' && safeToRetry) {
-    const retryRefreshToken = api.getState().auth.refreshToken;
-    result = await runLoggedBaseQuery(rawBaseQuery, args, api, extraOptions, `${api.endpoint} (retry)`);
-    if (result.error?.status === 401) clearExpiredSession(api, retryRefreshToken);
-  }
+  // A pending request from another company or member must not end the session that replaced it.
+  if (pinSession(api) === session) clearExpiredSession(api);
   return result;
 }
 
 export const baseApi = createApi({
   reducerPath: 'baseApi',
-  baseQuery: baseQueryWithReauth,
+  baseQuery: baseQueryWithSession,
   tagTypes: ['Notifications', 'AuthOnboardingDocuments', 'AuthOnboardingTrucks', 'AuthOnboardingBank', 'AuthOnboardingSecurity', 'AuthOnboardingStatus', 'AuthDirectorVerification', 'CompanyDashboard'],
   endpoints: () => ({}),
 });

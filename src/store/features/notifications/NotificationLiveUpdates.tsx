@@ -3,63 +3,120 @@
 import { useEffect } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { io } from 'socket.io-client';
+import { getSocketTicketAction } from '../../../lib/realtime/actions';
+import { jobsApi } from '../jobs/jobsApi';
 import { notificationsApi } from './notificationsApi';
 import type { AppDispatch, AppStore, RootState } from '../../store';
-import type { AuthState } from '../auth/authSlice';
 
-const sessionKey = (auth: AuthState) => JSON.stringify([auth.account?.id, auth.account?.actualUserId, auth.activeCompanyId, auth.accessToken]);
+// Public origin of the socket server (no path, no secret). The browser connects here directly,
+// but it proves who it is with a one-time ticket from the Next.js server, never with a token.
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL ?? '';
 
-/** One authenticated connection for the existing bell and notification feeds. */
+// Used only when the socket cannot connect (for example the ticket endpoint is not live yet).
+const POLL_MS = 30_000;
+
+// Jobs and bids change the lists, the dashboard and the bell.
+const JOB_EVENTS = ['job.new', 'job.bid_accepted', 'job.bid_declined', 'job.expired', 'job.unavailable', 'job.price_changed', 'job.status_changed'];
+
+interface AccountParts {
+  companyId?: string;
+  personId?: string;
+  activeCompanyId: string | null;
+}
+
+const sessionKey = (parts: AccountParts) => JSON.stringify([parts.companyId, parts.personId, parts.activeCompanyId]);
+
+/** One authenticated connection for the bell, the notification feeds and the job lists. */
 export function NotificationLiveUpdates() {
   const dispatch = useDispatch<AppDispatch>();
   const store = useStore() as AppStore;
-  const token = useSelector((state: RootState) => state.auth.accessToken);
   const companyId = useSelector((state: RootState) => state.auth.account?.id);
   const personId = useSelector((state: RootState) => state.auth.account?.actualUserId ?? state.auth.account?.id);
   const activeCompanyId = useSelector((state: RootState) => state.auth.activeCompanyId);
 
   useEffect(() => {
-    if (!token || !companyId || !personId) return undefined;
-    let origin;
-    try {
-      const url = new URL(process.env.NEXT_PUBLIC_API_BASE_URL || 'https://trukkas-backend.onrender.com/api/v1');
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return undefined;
-      origin = url.origin;
-    } catch { return undefined; }
-    const session = sessionKey(store.getState().auth);
+    if (!companyId || !personId) return undefined;
+    const parts = { companyId, personId, activeCompanyId };
+    const session = sessionKey(parts);
+    const read = (): AccountParts => {
+      const { account, activeCompanyId: active } = store.getState().auth;
+      return { companyId: account?.id, personId: account?.actualUserId ?? account?.id, activeCompanyId: active };
+    };
+
     let stopped = false;
     let accepted = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const current = () => !stopped && sessionKey(store.getState().auth) === session;
+    let poller: ReturnType<typeof setInterval> | undefined;
+    const current = () => !stopped && sessionKey(read()) === session;
+
     const refresh = () => {
       if (!current() || timer !== undefined) return;
-      // Coalesce bursts and use REST as the authority, including read actions
-      // that may finish while an event is arriving. Never invent unread totals.
+      // Coalesce bursts and use REST as the authority. Never invent unread totals.
       timer = setTimeout(() => {
         timer = undefined;
-        if (current()) dispatch(notificationsApi.util.invalidateTags(['Notifications', 'CompanyDashboard']));
+        if (!current()) return;
+        dispatch(notificationsApi.util.invalidateTags(['Notifications', 'CompanyDashboard']));
+        dispatch(jobsApi.util.invalidateTags(['CompanyJobs']));
       }, 200);
     };
-    const socket = io(origin, { auth: { token }, transports: ['websocket'], autoConnect: false, forceNew: true });
+    const startPolling = () => {
+      if (poller === undefined && !stopped) poller = setInterval(refresh, POLL_MS);
+    };
+    const stopPolling = () => {
+      clearInterval(poller);
+      poller = undefined;
+    };
+
+    if (!SOCKET_URL) {
+      startPolling();
+      return () => {
+        stopped = true;
+        clearTimeout(timer);
+        stopPolling();
+      };
+    }
+
+    const socket = io(SOCKET_URL, {
+      // a new ticket on every connect and reconnect: it works once and lasts 60 seconds
+      auth: (send) => {
+        void getSocketTicketAction().then((result) => send(result.ok ? { ticket: result.data.ticket } : {}));
+      },
+      transports: ['websocket'],
+      autoConnect: false,
+      forceNew: true,
+    });
     socket.on('connected', (message) => {
       if (!current() || message?.userId !== personId) return;
       accepted = true;
-      refresh(); // Recover arrivals missed during a disconnect or token refresh.
+      stopPolling();
+      refresh(); // Recover arrivals missed during a disconnect.
     });
     socket.on('notification.new', (message) => {
       if (!accepted || !current() || typeof message?.notification?.id !== 'string'
         || !message.notification.id.trim() || !Number.isSafeInteger(message.unreadCount) || message.unreadCount < 0) return;
       refresh();
     });
-    socket.on('disconnect', () => { accepted = false; });
+    for (const event of JOB_EVENTS) {
+      socket.on(event, () => {
+        if (accepted) refresh();
+      });
+    }
+    socket.on('disconnect', () => {
+      accepted = false;
+      startPolling();
+    });
+    socket.on('connect_error', startPolling);
     socket.connect();
+    startPolling();
+
     return () => {
       stopped = true;
       clearTimeout(timer);
+      stopPolling();
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [token, companyId, personId, activeCompanyId, dispatch, store]);
+  }, [companyId, personId, activeCompanyId, dispatch, store]);
 
   return null;
 }

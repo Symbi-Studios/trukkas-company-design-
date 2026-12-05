@@ -1,7 +1,17 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { baseApi, unwrapApiResponseData } from '../../api/baseApi';
-import { getBidValidationError } from '../../../domain/jobs';
+import { validMoneyAmount } from '../../../domain/money';
 import { count, earningsView, jobReviewView, jobView, lifetimeEarningsView, paperworkView, rows, text } from './jobContracts';
+import type { BiddingView } from './jobContracts';
+
+interface SubmitCountedBid {
+  jobId: string;
+  truckCount: number;
+  priceMode: 'COUNTER' | 'ACCEPT_LISTED';
+  pricePerTruck?: number;
+  bidding: BiddingView;
+  idempotencyKey?: string;
+}
 
 const unavailable = (error) => ({ error: { status: 'CUSTOM_ERROR', error } });
 const changedTags = ['CompanyJobs', 'CompanyDashboard', 'CompanyTrips', 'CompanyTrip'];
@@ -191,18 +201,26 @@ export const jobsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyJobs', '
       },
       providesTags: ['CompanyJobs', 'CompanyDrivers', 'CompanyFleet', 'CompanyTrips'],
     }),
-    submitJobBid: builder.mutation({
-      // acceptOffer: bid the forwarder's posted fare by omitting proposedPrice.
-      async queryFn({ jobId, amount, message = '', bounds, acceptOffer = false }, api, _options, baseQuery) {
+    submitMultiTruckBid: builder.mutation({
+      async queryFn({ jobId, truckCount, priceMode, pricePerTruck, bidding, idempotencyKey }: SubmitCountedBid, api, _options, baseQuery) {
         const blocked = signedIn(api); if (blocked) return blocked;
         baseQuery = companyQuery(api, baseQuery);
-        const error = acceptOffer ? (typeof message === 'string' && message.length <= 500 ? null : 'Enter a message of 500 characters or fewer.') : getBidValidationError(amount, message, bounds);
-        if (!text(jobId) || error) return unavailable(error ?? 'This job has no API ID.');
-        const body = { ...(acceptOffer ? {} : { proposedPrice: Number(amount) }), ...(message.trim() ? { message: message.trim() } : {}) };
-        const result = await baseQuery({ url: `/jobs/${encodeURIComponent(jobId)}/bids`, method: 'POST', body });
+        if (!text(jobId) || !bidding || bidding.awardMode !== 'WHOLE_JOB' || bidding.currency !== 'NGN' || bidding.canBid !== true) return unavailable('Bidding is unavailable. Reload the job and try again.');
+        if (!Number.isSafeInteger(truckCount) || truckCount < 1 || !Number.isSafeInteger(bidding.minimumBidTrucks) || !Number.isSafeInteger(bidding.maximumBidTrucks) || !Number.isSafeInteger(bidding.remainingTrucks) || !Number.isSafeInteger(bidding.eligibleAvailableTrucks)
+          || truckCount < bidding.minimumBidTrucks || truckCount > bidding.maximumBidTrucks || truckCount !== bidding.remainingTrucks || truckCount > bidding.eligibleAvailableTrucks) return unavailable('Check the number of available trucks and try again.');
+        if (!['ACCEPT_LISTED', 'COUNTER'].includes(priceMode)) return unavailable('Choose a price for this bid.');
+        if (priceMode === 'ACCEPT_LISTED' && (!text(bidding.priceVersion) || bidding.listedPricePerTruck == null || bidding.listedTotal == null)) return unavailable('The forwarder’s offer is unavailable. Reload the job.');
+        if (priceMode === 'COUNTER' && (!validMoneyAmount(pricePerTruck) || Number(pricePerTruck) < 1 || !Number.isSafeInteger(Math.round(Number(pricePerTruck) * 100)) || (bidding.minPerTruck != null && Number(pricePerTruck) < bidding.minPerTruck) || (bidding.maxPerTruck != null && Number(pricePerTruck) > bidding.maxPerTruck))) return unavailable('Enter a valid price per truck within the allowed range.');
+        const price = priceMode === 'COUNTER' ? Number(pricePerTruck) : bidding.listedPricePerTruck;
+        const expectedTotal = priceMode === 'COUNTER' ? Math.round(price * 100) * truckCount : Math.round(bidding.listedTotal * 100);
+        if (!Number.isSafeInteger(expectedTotal)) return unavailable('Enter a valid total bid.');
+        const body = priceMode === 'COUNTER' ? { truckCount, priceMode, pricePerTruck: price } : { truckCount, priceMode, priceVersion: bidding.priceVersion };
+        const headers = typeof idempotencyKey === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(idempotencyKey) ? { 'x-idempotency-key': idempotencyKey } : undefined;
+        const result = await baseQuery({ url: `/jobs/${encodeURIComponent(jobId)}/bids`, method: 'POST', body, ...(headers ? { headers } : {}) });
         if (result.error) return result;
         const saved = unwrapApiResponseData(result.data);
-        return saved?.jobId === jobId && text(saved.bidId) && saved.status === 'PENDING' && saved.amountBasis === 'WHOLE_JOB' && (acceptOffer || saved.amount === Number(amount)) ? { data: { id: saved.bidId } } : unavailable('The API did not confirm the bid. Reload the job before trying again.');
+        return saved?.jobId === jobId && text(saved.bidId) && saved.status === 'PENDING' && saved.truckCount === truckCount && saved.priceMode === priceMode && saved.currency === 'NGN' && typeof saved.pricePerTruck === 'number' && Math.round(saved.pricePerTruck * 100) === Math.round(price * 100) && typeof saved.totalAmount === 'number' && Math.round(saved.totalAmount * 100) === expectedTotal
+          ? { data: { id: saved.bidId } } : unavailable('The API did not confirm the bid. Reload the job before trying again.');
       },
       invalidatesTags: changedTags,
     }),
@@ -299,5 +317,5 @@ export const jobsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyJobs', '
   }),
 });
 
-export const { useGetAvailableJobsQuery, useGetMyJobsQuery, useGetMyJobLifetimeEarningsQuery, useGetJobReviewQuery, useGetJobDetailQuery, useGetJobEarningsQuery, useLazyGetJobEarningsQuery, useGetJobPaperworkQuery, useGetJobDispatchOptionsQuery, useSubmitJobBidMutation, useWithdrawJobBidMutation, useSetSavedJobMutation, useDispatchJobDriverMutation, useSendJobMessageMutation, useReassignJobDriverMutation, useSetJobDeclinedMutation, useAssignJobLoadMutation,
+export const { useGetAvailableJobsQuery, useGetMyJobsQuery, useGetMyJobLifetimeEarningsQuery, useGetJobReviewQuery, useGetJobDetailQuery, useGetJobEarningsQuery, useLazyGetJobEarningsQuery, useGetJobPaperworkQuery, useGetJobDispatchOptionsQuery, useSubmitMultiTruckBidMutation, useWithdrawJobBidMutation, useSetSavedJobMutation, useDispatchJobDriverMutation, useSendJobMessageMutation, useReassignJobDriverMutation, useSetJobDeclinedMutation, useAssignJobLoadMutation,
 } = jobsApi;

@@ -25,9 +25,47 @@ export function safeUrl(value) {
 const coordinates = (place) => typeof place?.latitude === 'number' && Number.isFinite(place.latitude) && Math.abs(place.latitude) <= 90 && typeof place?.longitude === 'number' && Number.isFinite(place.longitude) && Math.abs(place.longitude) <= 180 ? [place.latitude, place.longitude] : null;
 export const emptyPoster = { name: '—', verified: null, rating: null, jobsPosted: null };
 
+export interface BiddingView {
+  awardMode: string | null;
+  totalTrucks: number | null;
+  remainingTrucks: number | null;
+  eligibleAvailableTrucks: number | null;
+  minimumBidTrucks: number | null;
+  maximumBidTrucks: number | null;
+  listedPricePerTruck: number | null;
+  listedTotal: number | null;
+  currency: string | null;
+  priceVersion: string | null;
+  minPerTruck: number | null;
+  maxPerTruck: number | null;
+  canBid: boolean | null;
+  blockedReasons: string[];
+  offerExpiresAfterMinutes: number | null;
+  bidSlots: { used: number | null; remaining: number | null; max: number | null };
+}
+
 export function bidView(bid) {
   if (!text(bid?.id)) return null;
-  return { id: bid.id, amount: decimal(bid.amount), message: text(bid.message), submittedAt: stamp(bid.createdAt), expiresAt: text(bid.expiresAt), expiresLabel: instant(bid.expiresAt) ? new Intl.DateTimeFormat('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }).format(instant(bid.expiresAt)) : null, canWithdraw: bool(bid.actions?.canWithdraw), status: text(bid.status) };
+  return { id: bid.id, amount: bid.currency === 'NGN' ? number(bid.totalAmount) ?? decimal(bid.amount) : bid.currency == null ? decimal(bid.amount) : null, truckCount: count(bid.truckCount), pricePerTruck: bid.currency === 'NGN' ? number(bid.pricePerTruck) : null, message: text(bid.message), submittedAt: stamp(bid.createdAt), expiresAt: text(bid.expiresAt), expiresLabel: instant(bid.expiresAt) ? new Intl.DateTimeFormat('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }).format(instant(bid.expiresAt)) : null, canWithdraw: bool(bid.actions?.canWithdraw), status: text(bid.status) };
+}
+
+// Keep the new bidding contract at the API boundary. Missing fields remain unknown.
+function biddingView(value: unknown): BiddingView | null {
+  const bid = object(value);
+  if (!bid) return null;
+  const range = object(bid.priceRange);
+  return {
+    awardMode: text(bid.awardMode), totalTrucks: count(bid.totalTrucks), remainingTrucks: count(bid.remainingTrucks),
+    eligibleAvailableTrucks: count(bid.eligibleAvailableTrucks), minimumBidTrucks: count(bid.minimumBidTrucks), maximumBidTrucks: count(bid.maximumBidTrucks),
+    listedPricePerTruck: bid.currency === 'NGN' ? number(bid.listedPricePerTruck) : null,
+    listedTotal: bid.currency === 'NGN' ? number(bid.listedTotal) : null,
+    currency: text(bid.currency), priceVersion: text(bid.priceVersion),
+    minPerTruck: bid.currency === 'NGN' ? number(range?.minPerTruck) : null,
+    maxPerTruck: bid.currency === 'NGN' ? number(range?.maxPerTruck) : null,
+    canBid: bool(bid.canBid), blockedReasons: Array.isArray(bid.blockedReasons) ? bid.blockedReasons.filter((item) => typeof item === 'string') : [],
+    offerExpiresAfterMinutes: count(bid.offerExpiresAfterMinutes),
+    bidSlots: { used: count(bid.bidLimit?.used), remaining: count(bid.bidLimit?.remaining), max: count(bid.bidLimit?.maxBidsPerJob) },
+  };
 }
 
 const DOC_STATUS = { APPROVED: 'Approved', PENDING: 'In review', REJECTED: 'Rejected', UPLOADED: 'Uploaded' };
@@ -71,13 +109,18 @@ export function jobView(value, context = 'detail', bid = null) {
   const bidRange = terms && Object.hasOwn(terms, 'bidRange') ? object(terms.bidRange) : null;
   const cargoDescription = text(job.cargoDescription) ?? text(requirements?.cargoDescription);
   const instructions = text(requirements?.specialInstructions) ?? text(job.specialInstructions);
-  const listedFare = decimal(job.baseDelivery) ?? (terms?.payment?.currency === 'NGN' ? decimal(terms.payment.listedFare) : null) ?? (context === 'bid' ? decimal(job.listedPrice) : null);
+  const listedFare = object(job.bidding) && Object.hasOwn(job.bidding, 'listedTotal')
+    ? job.bidding.currency === 'NGN' ? number(job.bidding.listedTotal) : null
+    : decimal(job.baseDelivery) ?? (terms?.payment?.currency === 'NGN' ? decimal(terms.payment.listedFare) : null) ?? (context === 'bid' ? decimal(job.listedPrice) : null);
   const containers = rows(job.containers);
   const tonnages = containers?.map((item) => decimal(item.goodsTonnage));
   const tons = decimal(job.totalWeight) ?? decimal(job.bulkWeight) ?? (tonnages?.length && tonnages.every((v) => v !== null) ? tonnages.reduce((a, b) => a + b, 0) : null);
   const equipment = containers?.map((item) => [text(item.containerSize?.name), text(item.containerType?.name)].filter(Boolean).join(' ')).filter(Boolean);
+  const bidding = biddingView(job.bidding);
   const ownBids = rows(job.bids);
-  const pending = bid ?? ownBids?.find((item) => item.status === 'PENDING' && instant(item.expiresAt) && Date.parse(item.expiresAt) > Date.now());
+  const pending = bidding && Object.hasOwn(job.bidding, 'myBid')
+    ? job.bidding.myBid?.status === 'PENDING' ? job.bidding.myBid : null
+    : bid ?? ownBids?.find((item) => item.status === 'PENDING' && instant(item.expiresAt) && Date.parse(item.expiresAt) > Date.now());
   const myBid = pending ? bidView(pending) : null;
   const route = typeof job.route === 'string' ? job.route.split(' → ') : null;
   const origin = text(job.route?.origin?.address) ?? (route?.length === 2 ? text(route[0]) : null)
@@ -112,7 +155,7 @@ export function jobView(value, context = 'detail', bid = null) {
     pickupDate: dateLabel(terms?.pickupDate ?? job.tdoDate), deliveryDate: dateLabel(terms?.deliveryDate), tripType: label(terms?.tripType, types), insurance: text(job.insurance) ?? '—', paymentTerms: 'Escrow · 30% at pickup, 70% on completion',
     cargoValue: job.cargoCurrency === 'NGN' ? number(job.cargoValue) : null, budget: listedFare,
     contractValue: decimal(job.agreedPrice) ?? myBid?.amount ?? listedFare,
-    trucksRequired: count(requirements?.trucksRequired) ?? count(job.requiredTrucks), negotiable: bool(terms?.negotiable), saved: bool(job.saved),
+    trucksRequired: bidding?.totalTrucks ?? count(requirements?.trucksRequired) ?? count(job.requiredTrucks), bidding, negotiable: bool(terms?.negotiable), saved: bool(job.saved),
     postedOn: stamp(job.createdAt ?? (context === 'bid' ? job.requestedAt : null)),
     postedAt: instant(job.createdAt ?? (context === 'bid' ? job.requestedAt : null))?.getTime() ?? null,
     postedAgo: null, closesInDays: null,
@@ -121,7 +164,7 @@ export function jobView(value, context = 'detail', bid = null) {
     documents: docs?.map((doc) => ({ id: text(doc.id), name: text(doc.fileName) ?? text(doc.type) ?? '—', url: safeUrl(doc.url), size: number(doc.sizeBytes) === null ? '—' : `${(doc.sizeBytes / 1024).toLocaleString('en-NG', { maximumFractionDigits: 1 })} KB` })) ?? null,
     cargoPhotoUrl: cargoPhotos?.[0] ?? primaryPhoto, photos: photoCount, myBid,
     bidBounds: terms && Object.hasOwn(terms, 'bidRange') ? [decimal(bidRange?.min), decimal(bidRange?.max)] : [decimal(job.bounds?.minAmount), decimal(job.bounds?.maxAmount)],
-    bidSlots: { used: count(job.myBidSlots?.used), remaining: count(job.myBidSlots?.remaining), max: count(job.myBidSlots?.max) },
+    bidSlots: bidding?.bidSlots ?? { used: count(job.myBidSlots?.used), remaining: count(job.myBidSlots?.remaining), max: count(job.myBidSlots?.max) },
     contactId: text(forwarder?.id),
     poster: { ...emptyPoster, id: text(forwarder?.id), name: text(forwarder?.businessName) ?? text(forwarder?.name) ?? ([text(forwarder?.firstName), text(forwarder?.lastName)].filter(Boolean).join(' ') || '—'), verified: bool(forwarderTerms?.verified) ?? bool(forwarder?.verified), rating: rating !== null && rating <= 5 ? rating : null, ratingCount: count(forwarderTerms?.ratingCount), jobsPosted: count(forwarderTerms?.jobsPosted), jobsCompleted: count(forwarderTerms?.jobsCompleted), trustScore: number(forwarderTerms?.trustScore) ?? number(forwarder?.trustScore) },
     truckId: text(job.truck?.id), driverId: text(job.driver?.id), truckPlate: text(job.truck?.plateNumber) ?? '—',
@@ -139,7 +182,7 @@ export function jobView(value, context = 'detail', bid = null) {
   // A dispatched driver confirms in the driver app; until then the job stays DRIVER_ASSIGNED with a driver set.
   mapped.awaitingDriver = job.status === 'DRIVER_ASSIGNED' && !!object(job.driver);
   mapped.driverName = text(job.driver?.name) ?? ([text(job.driver?.firstName), text(job.driver?.lastName)].filter(Boolean).join(' ') || null);
-  mapped.canBid = job.status === 'DOCUMENTS_VALIDATED' && !myBid && mapped.bidSlots.remaining !== 0;
+  mapped.canBid = job.status === 'DOCUMENTS_VALIDATED' && !myBid && bidding?.canBid === true;
   return mapped;
 }
 

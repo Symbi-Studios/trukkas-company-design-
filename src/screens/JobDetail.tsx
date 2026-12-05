@@ -268,7 +268,7 @@ export function JobDetail({ apiJobId } = {}) {
   const jobId = apiJobId ?? params.jobId;
   const navigate = useNavigate();
   const company = useSelector((state) => state.auth.account);
-  const { currentData: loadedJob, error, isFetching } = useGetJobDetailQuery(jobId, { skip: !jobId, refetchOnMountOrArgChange: true });
+  const { currentData: loadedJob, error, isFetching } = useGetJobDetailQuery(jobId, { skip: !jobId, refetchOnMountOrArgChange: true, pollingInterval: 30000 });
   const job = error ? undefined : loadedJob;
   const marketplaceJob = job && isMarketplaceJob(job);
   const { currentData: loadedAvailableJobs, error: availableError } = useGetAvailableJobsQuery(undefined, { skip: !marketplaceJob });

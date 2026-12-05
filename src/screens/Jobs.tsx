@@ -241,6 +241,7 @@ export function RequirementList({ items }) {
 
 function BidModal({ job, open, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
+  const { currentData: detail, error, isFetching } = useGetJobDetailQuery(job?.id, { skip: !open || !job?.id, refetchOnMountOrArgChange: true, pollingInterval: 30000 });
   if (!job) return null;
   return (
     <Modal
@@ -248,7 +249,7 @@ function BidModal({ job, open, onClose, onDone }) {
       description={`${job.number} · ${jobTitle(job)} · ${job.pickupPlace ?? job.origin} → ${job.dropoffPlace ?? job.deliveryAddress ?? job.destination}`}
       footer={<Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>}
     >
-      <BidForm job={job} onDone={onDone} onBusyChange={setBusy} />
+      {isFetching && !detail ? <SkeletonRow variant="detail" /> : error ? <EmptyState icon="briefcase" title={getApiErrorMessage(error)} /> : detail ? <BidForm job={detail} onDone={onDone} onBusyChange={setBusy} /> : null}
     </Modal>
   );
 }
@@ -276,7 +277,7 @@ export function HowItWorksModal({ open, onClose }) {
 
 export function Jobs() {
   const navigate = useNavigate();
-  const { currentData: loadedJobs, error: jobsError, isLoading: jobsLoading } = useGetAvailableJobsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { currentData: loadedJobs, error: jobsError, isLoading: jobsLoading } = useGetAvailableJobsQuery(undefined, { refetchOnMountOrArgChange: true, pollingInterval: 30000 });
   const [setDeclined] = useSetJobDeclinedMutation();
   const [saveJob] = useSetSavedJobMutation();
   const [category, setCategory] = useState('all');
@@ -338,7 +339,7 @@ export function Jobs() {
   const currentPage = Math.min(page, pageCount);
   const pageRows = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const selectedRow = pageRows.find((j) => j.id === selectedId) || null;
-  const { currentData: selectedDetail, error: selectedError } = useGetJobDetailQuery(selectedId, { skip: !selectedRow });
+  const { currentData: selectedDetail, error: selectedError } = useGetJobDetailQuery(selectedId, { skip: !selectedRow, pollingInterval: 30000 });
   const selected = selectedRow ? (selectedError ? selectedRow : selectedDetail ?? selectedRow) : null;
 
   useEffect(() => {

@@ -213,7 +213,7 @@ function EarningsCard({ earnings, error, loading, onReceipt }) {
             </div>
           ))}
           <LabelValue label="Gross earnings" value={amountLabel(earnings.totals.gross)} />
-          {[['30% at pickup', earnings.split?.mobilization], ['70% after proof of delivery', earnings.split?.final]].map(([label, part]) => (
+          {[['Mobilization', earnings.split?.mobilization], ['Final payment', earnings.split?.final]].map(([label, part]) => (
             <LabelValue key={label} label={label} value={!part ? '—' : `${amountLabel(part.amount)} · ${part.paid === true ? `released ${part.paidOn}` : part.paid === false ? 'held in escrow' : '—'}`} />
           ))}
           <LabelValue label="Net earnings" value={amountLabel(earnings.totals.net)} valueTone="var(--tk-blue)" style={{ borderTop: '1px solid var(--tk-line)' }} />

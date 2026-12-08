@@ -83,8 +83,8 @@ export function TripStageCard({ trip, onDispatch, onReassign }) {
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, font: '600 13px/18px var(--tk-font-sans)' }}><Icon name="lock-keyhole" size={15} /> Escrow for this trip</span>
           {stage.money ? (
             <>
-              <EscrowLine label="30% at pickup" amount={stage.money.mobilization} paid={stage.money.mobilizationPaid} on={stage.money.mobilizationPaidOn} />
-              <EscrowLine label="70% after proof of delivery" amount={stage.money.final} paid={stage.money.finalPaid} on={stage.money.finalPaidOn} />
+              <EscrowLine label="Mobilization" amount={stage.money.mobilization} paid={stage.money.mobilizationPaid} on={stage.money.mobilizationPaidOn} />
+              <EscrowLine label="Final payment" amount={stage.money.final} paid={stage.money.finalPaid} on={stage.money.finalPaidOn} />
               <span className="tk-meta" style={{ borderTop: '1px solid var(--tk-line)', paddingTop: 6 }}>
                 {money(stage.money.released)} released · {money(stage.money.held)} {stage.key === 'DISPUTED' ? 'frozen' : 'held'}
               </span>

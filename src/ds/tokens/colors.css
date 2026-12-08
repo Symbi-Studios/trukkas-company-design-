@@ -6,14 +6,22 @@
   --tk-blue-soft: #e6edfd; /* soft fill: tags, icon tiles */
   --tk-blue-ink: #0237b8; /* text on soft blue */
   --tk-blue-light: #95b0f7; /* light blue */
+  /* Solid blue fills that carry white text or icons (buttons, avatars, badges, checks). */
+  --tk-blue-solid: #0241e8;
+  --tk-blue-solid-hover: #0234bf;
+  --tk-on-solid: #ffffff;
+  /* Orange fill behind white text: deeper than --tk-orange so it reads at 4.9:1 (5.7:1 on hover). */
+  --tk-orange-solid: #c94200;
+  --tk-orange-solid-hover: #b83c00;
 
 
   --tk-orange: #fd5301; /* accent CTA + active nav on the navy shell */
   --tk-orange-hover: #e04600;
   --tk-orange-soft: #fef4eb;
-  --tk-orange-ink: #e53510;
+  --tk-orange-ink: #c2410c;
 
   --tk-navy: #000822; /* display headings, tooltips, the wallet card */
+  --tk-account-avatar: #000822;
   --tk-navy-raised: #0b1738;
 
   /* ---- Ink ------------------------------------------------------------ */
@@ -21,7 +29,7 @@
   --tk-ink-700: #0f1a3b; /* body strong */
   --tk-ink-500: #2b3955; /* body */
   --tk-ink-400: #5d6384; /* secondary / captions */
-  --tk-ink-300: #8a90a8; /* placeholder, disabled ink */
+  --tk-ink-300: #767c94; /* placeholder, disabled ink — 4.1:1 on white, so placeholders stay readable */
   --tk-ink-on-navy: #ffffff;
   --tk-ink-on-navy-dim: #9aa2be; /* on the navy wallet card and tooltips */
 
@@ -38,9 +46,10 @@
   --tk-line-navy: rgba(255, 255, 255, 0.1); /* hairline on a navy surface */
 
   /* ---- Status --------------------------------------------------------- */
-  --tk-success: #12833b;
+  --tk-success: #0f7a35; /* 4.85:1 on success-soft */
   --tk-success-soft: #e3f6ee;
-  --tk-warning: #f27602;
+  --tk-warning: #f27602; /* fills, dots, charts — too light for text */
+  --tk-warning-ink: #a14b05; /* warning text and icons on warning-soft: 5.5:1 */
   --tk-warning-soft: #fff5d8;
   --tk-danger: #cb0611;
   --tk-danger-solid: #e02b22;
@@ -51,7 +60,7 @@
   --tk-neutral-soft: #f1f2f6;
   --tk-purple: #4c16ac;
   --tk-purple-soft: #f1edfd;
-  --tk-teal: #0e7c86;
+  --tk-teal: #0b6c75;
   --tk-teal-soft: #e2f5f6;
 
   /* ---- Data viz (donuts, lines, bars — in series order) ---------------- */
@@ -83,3 +92,61 @@ a:hover {
   color: var(--tk-blue-hover);
   text-decoration: underline;
 }
+
+/* ---- Dark theme ------------------------------------------------------ */
+/* Applied by setting data-theme="dark" on <html> (ThemeToggle, saved in localStorage). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --tk-blue: #4d7dff;
+  --tk-blue-hover: #6b93ff;
+  --tk-blue-press: #3a6af0;
+  --tk-blue-soft: rgba(77, 125, 255, 0.16);
+  --tk-blue-ink: #a9c0ff;
+  --tk-blue-light: #3a5bb8;
+  /* Deeper than --tk-blue so white text keeps at least 4.5:1 (5.1:1 here; 4.7:1 on hover). */
+  --tk-blue-solid: #2f62f0;
+  --tk-blue-solid-hover: #3a6af0;
+  --tk-orange-soft: rgba(253, 83, 1, 0.16);
+  --tk-orange-ink: #ff8a4c;
+  --tk-danger-solid: #d9362e;
+
+  --tk-navy: #e9edf7;
+  --tk-account-avatar: linear-gradient(135deg, #2f6bff, #0241e8);
+  --tk-navy-raised: #1b2440;
+
+  --tk-ink-900: #f3f5fb;
+  --tk-ink-700: #dde2ef;
+  --tk-ink-500: #b9c0d4;
+  --tk-ink-400: #8f97b0;
+  --tk-ink-300: #687089;
+  --tk-ink-on-navy: #0b1020;
+  --tk-ink-on-navy-dim: #4c5570;
+
+  --tk-surface: #141a2b;
+  --tk-surface-page: #0d1220;
+  --tk-surface-sunk: #1a2134;
+  --tk-surface-cool: #1c2742;
+  --tk-surface-soft: #18203a;
+
+  --tk-line: #232b40;
+  --tk-line-strong: #2e3750;
+  --tk-line-navy: rgba(0, 0, 0, 0.2);
+
+  --tk-success: #3fcf7c;
+  --tk-success-soft: rgba(63, 207, 124, 0.14);
+  --tk-warning: #ffb347;
+  --tk-warning-ink: #ffb347;
+  --tk-warning-soft: rgba(255, 179, 71, 0.14);
+  --tk-danger: #ff6b6b;
+  --tk-danger-soft: rgba(255, 107, 107, 0.14);
+  --tk-info: #6b93ff;
+  --tk-info-soft: rgba(77, 125, 255, 0.16);
+  --tk-neutral: #9aa2be;
+  --tk-neutral-soft: rgba(154, 162, 190, 0.14);
+  --tk-purple: #b69bff;
+  --tk-purple-soft: rgba(182, 155, 255, 0.14);
+  --tk-teal: #4fd1db;
+  --tk-teal-soft: rgba(79, 209, 219, 0.14);
+  --tk-viz-track: #232b40;
+}
+:root[data-theme="dark"] img { color-scheme: normal; }

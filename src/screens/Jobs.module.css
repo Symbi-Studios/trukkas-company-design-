@@ -41,19 +41,20 @@
   color: var(--tk-ink-400);
   font: 500 12px/14px var(--tk-font-sans);
 }
-.filterCopy select {
+.filterCopy :global(.tk-select-field) { min-width: 0; }
+.filterCopy button[role="combobox"] {
+  position: static;
   width: 100%;
-  min-width: 0;
+  height: auto;
+  min-height: 0;
   padding: 0;
   border: 0;
-  outline: none;
-  appearance: none;
   background: transparent;
-  color: var(--tk-ink-900);
+  box-shadow: none;
   font: 500 14px/18px var(--tk-font-sans);
-  cursor: pointer;
-  text-overflow: ellipsis;
 }
+.filterCopy button[role="combobox"]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.filterCopy button[role="combobox"]:focus-visible { outline: none; box-shadow: none; }
 .resetLink {
   border: 0;
   background: transparent;
@@ -110,6 +111,7 @@
   padding: 0 12px 12px;
 }
 .jobRow {
+  cursor: pointer;
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) 118px 130px auto;
   gap: 16px;
@@ -142,10 +144,17 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.jobTitleRow strong {
+.jobTitle {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--tk-ink-900);
   font: 600 16px/22px var(--tk-font-sans);
+  text-align: left;
+  cursor: pointer;
 }
+.jobTitle:focus-visible { outline: none; border-radius: var(--tk-r-sm); box-shadow: var(--tk-focus-ring); }
+.jobRow:has(.jobTitle:focus-visible) { border-color: var(--tk-blue); }
 .route {
   display: flex;
   align-items: center;
@@ -397,10 +406,14 @@
 }
 @media (max-width: 639px) {
   .filterBar {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
-  .filterBar > button[aria-label] {
+  .filterBar > :nth-child(2) {
     display: none;
+  }
+  .filterBar > .resetLink {
+    justify-self: start;
   }
   .listHead {
     flex-wrap: wrap;

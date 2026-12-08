@@ -1,8 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { useEffect, useRef, useState } from 'react';
 import {
-  Avatar, Badge, Banner, Button, Checkbox, DataTable, DropdownMenu, Icon, IconButton, Modal, SectionCard, Select, SkeletonRow, Tag, TextField, Textarea, useConfirm,
-} from '../../ds';
+  Avatar, Badge, Banner, Button, Checkbox, DataTable, DropdownMenu, Icon, IconButton, Modal, SectionCard, Select, SkeletonRow, Tag, TextField, Textarea, useConfirm, NotAvailable, orNA } from '../../ds';
 import { useGetSettingsRolesQuery, useGetSettingsTeamQuery, useInviteSettingsMemberMutation, useUpdateSettingsMemberMutation, useRemoveSettingsMemberMutation, useResendSettingsInviteMutation, useSaveSettingsRoleMutation, useDeleteSettingsRoleMutation, settingsPermissionState, toggleSettingsPermission, settingsRoleNeedsApproval } from '../../store/features/settings/settingsTeamApi';
 import { useGetMyProfileAccessQuery } from '../../store/features/profile/profileApi';
 import { useGetOnboardingSecurityQuery } from '../../store/features/auth/onboardingApi';
@@ -46,14 +45,14 @@ function InviteModal({ open, onClose, roles, onDone, security, createPin }) {
   }
 
   return (
-    <Modal open={open} onClose={onClose} width={520} title="Invite Team Member" description="They’ll get an email to set a password and join your company."
-      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button form="invite-form" type="submit" icon="send" disabled={busy}>{busy ? 'Sending…' : 'Send Invite'}</Button></>}>
+    <Modal open={open} onClose={onClose} closable={!busy} width={520} title="Invite Team Member" description="They’ll get an email to set a password and join your company."
+      footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button form="invite-form" type="submit" icon="send" disabled={busy}>{busy ? 'Sending…' : 'Send Invite'}</Button></>}>
       <form id="invite-form" onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <TextField label="Full Name" required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <TextField label="Work Email" type="email" required value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
         <TextField label="Phone (optional)" value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} placeholder="+234 800 000 0000" />
         <Select label="Role" value={draft.roleId} options={roles.filter((r) => r.id && r.id !== 'owner').map((r) => ({ value: r.id, label: r.name }))} onChange={(e) => setDraft({ ...draft, roleId: e.target.value })} />
-        {role && <span className="tk-meta">{role.description} · {role.permissions?.length ?? '—'} permissions</span>}
+        {role && <span className="tk-meta">{role.description}{role.permissions?.length != null && ` · ${role.permissions.length} permissions`}</span>}
         {financeRole && <Banner tone="info" title="PIN required">This role can move money, so granting it needs your transaction PIN.</Banner>}
         {error && <p className={styles.error}>{error}</p>}
       </form>
@@ -105,7 +104,7 @@ export function TeamSettings({ onToast }) {
 
   async function changeRole(member, roleId) {
     const role = roleById(roles, roleId);
-    await changeMember(member, { roleId }, `${member.name} is now ${role?.name ?? '—'}.`, 'Change Role');
+    await changeMember(member, { roleId }, role?.name ? `${member.name} is now ${role.name}.` : `${member.name}'s role was changed.`, 'Change Role');
   }
   async function changeMember(member, changes, message, confirmLabel) {
     if (busy || !canManage) return;
@@ -126,7 +125,7 @@ export function TeamSettings({ onToast }) {
         pad="none"
       >
         {(error || loadError || rolesError || data?.warning) && <div style={{ padding: '0 var(--tk-card-pad) 12px' }}><Banner tone="danger" title="Couldn’t update member">{error || (loadError || rolesError ? getApiErrorMessage(loadError || rolesError) : data.warning)}</Banner></div>}
-        {isLoading ? <SkeletonRow columns={6} /> : !data && !loadError && <span className="tk-meta">—</span>}
+        {isLoading ? <SkeletonRow columns={6} /> : !data && !loadError && <NotAvailable />}
         {!isLoading && <DataTable
           rows={members}
           rowKey={(m, i) => `${m.kind}:${m.id ?? i}`}
@@ -150,10 +149,10 @@ export function TeamSettings({ onToast }) {
                 return m.roleId === 'owner' ? null : (
                 <span style={{ position: 'relative' }}>
                   <IconButton icon={sending ? 'loader-circle' : 'ellipsis'} className={sending ? styles.resending : undefined} aria-busy={sending}
-                    tone="outline" size={30} disabled={!canManage || busy || !m.id} label={sending ? `Resending invite to ${m.email}` : `Actions for ${m.name}`} onClick={() => setMenu(menu === m.id ? null : m.id)} />
+                    tone="outline" size={30} disabled={!canManage || busy || !m.id} label={sending ? `Resending invite to ${m.email}` : `Actions for ${m.name}`} aria-haspopup="menu" aria-expanded={menu === m.id} onClick={() => setMenu(menu === m.id ? null : m.id)} />
                   {menu === m.id && (
-                    <span style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 20 }}>
-                      <DropdownMenu width={200} items={[
+                    <span style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 'var(--tk-z-dropdown)' }}>
+                      <DropdownMenu width={200} label={`Actions for ${m.name}`} onClose={() => setMenu(null)} items={[
                         ...(m.status === 'Invited' ? [{ label: 'Resend Invite', icon: 'send', onClick: () => run(() => resendInvite(m.id).unwrap(), `Invite re-sent to ${m.email}.`) }] : []),
                         m.status === 'Suspended'
                           ? { label: 'Reactivate', icon: 'user-check', onClick: () => changeMember(m, { status: 'Active' }, `${m.name} reactivated.`, 'Reactivate') }
@@ -216,7 +215,7 @@ export function RolesSettings({ onToast }) {
   const selected = roleById(roles, selectedId) || roles[0];
 
   useEffect(() => { if (selected) setDraft({ ...selected, permissions: [...(selected.permissions ?? [])] }); else setDraft(null); setError(''); }, [selected?.id, selected]);
-  if (!draft) return <SectionCard title="Roles & Permissions" description="Control what each role can see and do. Permissions marked with a lock also need the transaction PIN." action={<Button variant="secondary" icon="plus" disabled={!canManage || busy || !data?.supportedKeys} onClick={create}>New Role</Button>}>{isLoading ? <SkeletonRow variant="roles" /> : <span className="tk-meta">{loadError ? getApiErrorMessage(loadError) : error || '—'}</span>}</SectionCard>;
+  if (!draft) return <SectionCard title="Roles & Permissions" description="Control what each role can see and do. Permissions marked with a lock also need the transaction PIN." action={<Button variant="secondary" icon="plus" disabled={!canManage || busy || !data?.supportedKeys} onClick={create}>New Role</Button>}>{isLoading ? <SkeletonRow variant="roles" /> : <span className="tk-meta">{loadError ? getApiErrorMessage(loadError) : error || <NotAvailable />}</span>}</SectionCard>;
 
   const dirty = JSON.stringify([...draft.permissions].sort()) !== JSON.stringify([...(selected?.permissions || [])].sort()) || draft.name !== selected?.name || draft.description !== selected?.description;
   const toggle = (key) => setDraft((d) => ({ ...d, permissions: toggleSettingsPermission(d.permissions, data?.permissionBindings?.[key]) }));
@@ -255,7 +254,7 @@ export function RolesSettings({ onToast }) {
           {roles.map((r, i) => (
             <button key={r.id ?? i} type="button" className={r.id === selected?.id ? styles.active : ''} disabled={!r.id} onClick={() => setSelectedId(r.id)}>
               <strong>{r.name}{r.locked && <Icon name="lock" size={12} color="var(--tk-ink-400)" />}{r.system === false && <Tag tone="blue">Custom</Tag>}</strong>
-              <small>{r.memberCount ?? '—'} member(s) · {r.permissions?.length ?? '—'} permissions</small>
+              <small>{[r.memberCount != null && `${r.memberCount} member${r.memberCount === 1 ? '' : 's'}`, r.permissions?.length != null && `${r.permissions.length} permissions`].filter(Boolean).join(' · ') || <NotAvailable />}</small>
             </button>
           ))}
         </div>

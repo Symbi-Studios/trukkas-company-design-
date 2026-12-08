@@ -3,7 +3,7 @@
 
 import { useRef, useState } from 'react';
 import { useNavigate } from '../router';
-import { ActivityFeed, Avatar, Badge, Button, Card, EmptyState, Icon, LabelValue, Modal, SectionCard, TextField } from '../ds';
+import { ActivityFeed, Avatar, Badge, Button, Card, DropdownMenu, EmptyState, Icon, LabelValue, Modal, SectionCard, TextField, NotAvailable, orNA } from '../ds';
 import { useFleetVehicle } from '../store/features/fleet/useFleetVehicle';
 import { useGetFleetAssignedDriverQuery, useGetFleetTripsQuery, useUpdateFleetVehicleMutation } from '../store/features/fleet/fleetApi';
 import { fleetDetailHref } from '../domain/fleetLinks';
@@ -12,7 +12,7 @@ import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { formatNaira } from '../mock/format';
 import { VehicleDetailFrame } from './VehicleDetailFrame';
 import { FleetAssignDriverModal as AssignDriverModal, FleetRemoveDriverModal as RemoveDriverModal } from '../components/FleetAssignModals';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { MaintenanceModal } from '../components/MaintenanceModal';
 
 function specRows(specs) {
@@ -28,8 +28,8 @@ function specRows(specs) {
 
 export function VehicleDetail() {
   const navigate = useNavigate();
-  const { truck } = useFleetVehicle();
-  const { currentData: tripData, error: tripsError } = useGetFleetTripsQuery(truck?.id, { skip: !truck });
+  const { truck, isLoading: truckLoading } = useFleetVehicle();
+  const { currentData: tripData, error: tripsError, isLoading: tripsLoading } = useGetFleetTripsQuery(truck?.id, { skip: !truck });
   const { currentData: assignedDriverData, error: assignedDriverError } = useGetFleetAssignedDriverQuery(truck?.driverId, { skip: !truck?.driverId, refetchOnMountOrArgChange: true });
   const [notesOpen, setNotesOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
@@ -37,7 +37,7 @@ export function VehicleDetail() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const [update, { isLoading: saving }] = useUpdateFleetVehicleMutation();
   const updating = useRef(false);
   const driver = truck?.assignedDriver ? { ...truck.assignedDriver, ...(assignedDriverError ? undefined : assignedDriverData) } : null;
@@ -82,7 +82,7 @@ export function VehicleDetail() {
                       <strong style={{ font: '600 15px/20px var(--tk-font-sans)', color: 'var(--tk-ink-900)' }}>{driver.name}</strong>
                       <span className="tk-meta">{driver.phone}</span>
                       <span className="tk-meta" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <Icon name="star" filled size={12} color="var(--tk-warning)" />{driver.rating?.toFixed(1) ?? '—'} · {driver.tripsCompleted} trips · {driver.licenseClass}
+                        {driver.rating != null && <><Icon name="star" filled size={12} color="var(--tk-warning)" />{driver.rating.toFixed(1)} · </>}{[driver.tripsCompleted != null && `${driver.tripsCompleted} trips`, driver.licenseClass !== '—' && driver.licenseClass].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                   </div>
@@ -97,7 +97,7 @@ export function VehicleDetail() {
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: 10, justifyItems: 'start' }}>
-                  <span className="tk-meta">{truck.driverKnown ? 'No driver is assigned. This truck can’t be dispatched until it has one.' : '—'}</span>
+                  <span className="tk-meta">{truck.driverKnown ? 'No driver is assigned. This truck can’t be dispatched until it has one.' : <NotAvailable />}</span>
                   <Button icon="user-plus" fullWidth disabled={changesLocked} onClick={() => setAssignOpen(true)}>Assign Driver</Button>
                 </div>
               )}
@@ -106,13 +106,14 @@ export function VehicleDetail() {
           <Card style={{ display: 'grid', gap: 10 }}>
             <h3 className="tk-title" style={{ margin: 0, fontSize: 14 }}>Status & Actions</h3>
             <div style={{ position: 'relative' }}>
-              <Button fullWidth variant="outline" iconRight="chevron-down" onClick={() => setStatusMenuOpen((v) => !v)}>{truck.status}</Button>
+              <Button fullWidth variant="outline" iconRight="chevron-down" aria-haspopup="menu" aria-expanded={statusMenuOpen} aria-label={`Status: ${truck.status}. Change status`} disabled={saving} onClick={() => setStatusMenuOpen((v) => !v)}>{truck.status}</Button>
               {statusMenuOpen && (
-                <div style={{ position: 'absolute', left: 0, right: 0, top: 'calc(100% + 6px)', zIndex: 20, background: '#fff', border: '1px solid var(--tk-line)', borderRadius: 'var(--tk-r-lg)', boxShadow: 'var(--tk-shadow-menu)', padding: 6 }}>
-                  {['Active', 'In Maintenance', 'Inactive'].map((s) => (
-                    <button key={s} type="button" disabled={saving} onClick={() => { setStatusMenuOpen(false); if (s === 'In Maintenance') setMaintenanceOpen(true); else saveSetting({ status: s }); }}
-                      style={{ display: 'block', width: '100%', textAlign: 'left', padding: '9px 10px', border: 0, background: 'transparent', cursor: 'pointer', borderRadius: 'var(--tk-r-sm)', font: '500 13px/18px var(--tk-font-sans)' }}>{s}</button>
-                  ))}
+                <div style={{ position: 'absolute', left: 0, right: 0, top: 'calc(100% + 6px)' }}>
+                  <DropdownMenu width={240} label="Change status" onClose={() => setStatusMenuOpen(false)} items={['Active', 'In Maintenance', 'Inactive'].map((s) => ({
+                    label: s, trailing: s === truck.status ? <Icon name="check" size={16} color="var(--tk-blue)" /> : undefined,
+                    disabled: s === truck.status,
+                    onClick: () => { if (s === 'In Maintenance') setMaintenanceOpen(true); else saveSetting({ status: s }); },
+                  }))} />
                 </div>
               )}
             </div>
@@ -122,7 +123,7 @@ export function VehicleDetail() {
           </Card>
           <Card style={{ display: 'grid', gap: 6 }}>
             <h3 className="tk-title" style={{ margin: 0, fontSize: 14 }}>Fleet Summary</h3>
-            <LabelValue label="Total Trips" value={trips?.length ?? '—'} />
+            <LabelValue loading={truckLoading || tripsLoading} label="Total Trips" value={trips?.length} />
             <LabelValue label="Total Distance" value={truck.odometer === null ? '—' : `${truck.odometer.toLocaleString()} km`} />
             <LabelValue label="Total Earnings" value={totalEarnings === null ? '—' : formatNaira(totalEarnings)} />
             <LabelValue label="Average Fuel Consumption" value={truck.averageFuelConsumption} />
@@ -134,7 +135,7 @@ export function VehicleDetail() {
             </div>
             {truck.activityLog?.length ? (
               <ActivityFeed items={truck.activityLog.slice(0, 4).map((a) => ({ text: `${a.title} — ${a.detail}`, time: a.time }))} />
-            ) : <span className="tk-meta">—</span>}
+            ) : <NotAvailable />}
           </Card>
         </>
       }
@@ -158,14 +159,14 @@ export function VehicleDetail() {
         <div>
           <h3 className="tk-title" style={{ fontSize: 15 }}>Specifications</h3>
           <div>
-            {specRows(truck.specs).map(([label, value]) => <LabelValue key={label} label={label} value={value ?? '—'} />)}
+            {specRows(truck.specs).map(([label, value]) => <LabelValue key={label} label={label} value={value} />)}
           </div>
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <Card tone="sunk" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start' }}>
             <div>
               <h3 className="tk-title" style={{ fontSize: 14, margin: '0 0 4px' }}>Additional Notes</h3>
-              <p style={{ margin: 0, font: '400 13px/20px var(--tk-font-sans)', color: 'var(--tk-ink-500)' }}>{truck.notes ?? '—'}</p>
+              <p style={{ margin: 0, font: '400 13px/20px var(--tk-font-sans)', color: 'var(--tk-ink-500)' }}>{orNA(truck.notes)}</p>
             </div>
             <Button variant="outline" size="sm" icon="pencil" onClick={() => { setNotesDraft(truck.notes || ''); setNotesOpen(true); }}>Edit Notes</Button>
           </Card>
@@ -177,8 +178,8 @@ export function VehicleDetail() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10 }}>
             {truck.photos.map((p) => (
               <figure key={p.url} style={{ margin: 0 }}>
-                <img src={p.url} alt={`${truck.plate} ${p.label}`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 'var(--tk-r-md)', border: '1px solid var(--tk-line)' }} />
-                <figcaption className="tk-meta">{p.label}</figcaption>
+                <img src={p.url} alt={p.label && p.label !== '—' ? `${truck.plate} ${p.label}` : `${truck.plate} photo`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 'var(--tk-r-md)', border: '1px solid var(--tk-line)' }} />
+                {p.label && p.label !== '—' && <figcaption className="tk-meta">{p.label}</figcaption>}
               </figure>
             ))}
           </div>
@@ -186,9 +187,8 @@ export function VehicleDetail() {
       )}
       <AssignDriverModal truck={truck} open={assignOpen} onClose={() => setAssignOpen(false)} onDone={(d) => { setAssignOpen(false); showToast(`${d?.name || 'Driver'} assigned to ${truck.plate}.`); }} />
       <RemoveDriverModal truck={truck} open={removeOpen} onClose={() => setRemoveOpen(false)} onDone={() => { setRemoveOpen(false); showToast(`Driver removed from ${truck.plate}.`); }} />
-      <Toast message={toast} />
       <MaintenanceModal key={truck.id + String(maintenanceOpen)} open={maintenanceOpen} onClose={() => setMaintenanceOpen(false)} truckId={truck.id} />
-      <Modal open={notesOpen} onClose={() => setNotesOpen(false)} title="Edit Notes" width={440}
+      <Modal open={notesOpen} onClose={() => setNotesOpen(false)} closable={!saving} title="Edit Notes" width={440}
         footer={<><Button variant="outline" disabled={saving} onClick={() => setNotesOpen(false)}>Cancel</Button><Button disabled={saving} onClick={saveNotes}>Save</Button></>}>
         <TextField label="Additional Notes" value={notesDraft} onChange={(e) => setNotesDraft(e.target.value)} />
       </Modal>

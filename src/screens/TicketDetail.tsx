@@ -9,6 +9,7 @@ import { useGetSupportTicketQuery, useReplyToSupportTicketMutation } from '../st
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { toUploads } from '../components/FileDrop';
 import styles from './TicketDetail.module.css';
+import { PageError } from '../components/LoadError';
 
 const STATUS_TONE = { Open: 'info', Pending: 'warning', Resolved: 'success' };
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -68,7 +69,8 @@ export function TicketDetail({ ticketId: explicitId }: { ticketId?: string }) {
   if (!ticket) {
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
-        <PageHeader title="Ticket not found" description={loadError ? getApiErrorMessage(loadError) : undefined} />
+        <PageHeader title={loadError ? 'Couldn’t load this ticket' : 'Ticket not found'} />
+        <PageError error={loadError} />
         <Button variant="outline" onClick={() => navigate('/support')}>Back to Support</Button>
       </div>
     );

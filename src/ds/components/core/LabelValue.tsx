@@ -1,13 +1,14 @@
 import React from 'react';
+import { NotAvailable, ValueLoading, isMissing } from './NotAvailable';
 
 /** The console's definition row: 13px muted label, 14px ink value.
  *  layout="row" for detail panels (label left, value right),
  *  layout="stack" for header fact columns. */
-export function LabelValue({ label, value, hint, layout = 'row', valueTone, style }: LabelValueProps) {
+export function LabelValue({ label, value, hint, layout = 'row', valueTone, loading = false, style }: LabelValueProps) {
   const val = (
     <span style={{ font: '600 14px/20px var(--tk-font-sans)',
                    color: valueTone || 'var(--tk-ink-900)', textAlign: layout === 'row' ? 'right' : 'left' }}>
-      {value}
+      {loading ? <ValueLoading width={96} /> : isMissing(value) ? <NotAvailable /> : value}
     </span>
   );
   if (layout === 'stack') {
@@ -34,5 +35,7 @@ export interface LabelValueProps {
   layout?: 'row' | 'stack';
   /** override the value colour, e.g. var(--tk-danger) for an overdue figure */
   valueTone?: string;
+  /** true while the value is still on its way: shows a shimmer instead of Not available */
+  loading?: boolean;
   style?: React.CSSProperties;
 }

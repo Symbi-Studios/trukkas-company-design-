@@ -10,12 +10,13 @@ import { EMPTY_COMPANY_SETTINGS, useGetCompanySettingsQuery, useUpdateCompanySet
 import { useGetMyProfileAccessQuery } from '../store/features/profile/profileApi';
 import { useGetOnboardingSecurityQuery } from '../store/features/auth/onboardingApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { PayoutAccountSettings } from './settings/PayoutAccountSettings';
 import { RolesSettings, TeamSettings } from './settings/TeamSettings';
 import { SecuritySettings } from './settings/SecuritySettings';
 import { PinSettings } from './settings/PinSettings';
 import styles from './settings/Settings.module.css';
+import { PageError } from '../components/LoadError';
 
 const SECTIONS = [
   { value: 'profile', label: 'Company Profile', icon: 'building-2' },
@@ -42,7 +43,7 @@ function ProfileSection({ company, canEdit, onToast, loading = false }) {
   const [updateCompany, { isLoading: saving }] = useUpdateCompanySettingsMutation();
   const form = { ...company, ...draft };
   const currentYear = new Date().getUTCFullYear();
-  const foundedYears = [{ value: '', label: '—' }, ...Array.from({ length: currentYear - 1900 + 1 }, (_, index) => String(currentYear - index))];
+  const foundedYears = [{ value: '', label: 'Not available' }, ...Array.from({ length: currentYear - 1900 + 1 }, (_, index) => String(currentYear - index))];
   const set = (key) => (e) => setDraft((previous) => ({ ...previous, [key]: e.target.value }));
   async function save() {
     if (saving || !draft || !canEdit) return;
@@ -61,7 +62,7 @@ function ProfileSection({ company, canEdit, onToast, loading = false }) {
           <TextField label="Company Email" type="email" value={form.email} onChange={set('email')} />
           <TextField label="Company Phone" value={form.phone} onChange={set('phone')} />
           <div className={styles.full}><TextField label="Business Address" value={form.address} onChange={set('address')} /></div>
-          <Select label="Year Founded" value={form.founded === '—' ? '' : form.founded || ''} options={foundedYears} placeholder="—" disabled={!canEdit || saving} onChange={set('founded')} />
+          <Select label="Year Founded" value={form.founded === '—' ? '' : form.founded || ''} options={foundedYears} placeholder="Not available" disabled={!canEdit || saving} onChange={set('founded')} />
           <TextField label="Industry" value={form.industry || ''} onChange={set('industry')} />
           <div className={styles.formActions}>
             <Button onClick={save} disabled={!draft || saving || !canEdit}>Save Changes</Button>
@@ -117,7 +118,7 @@ function CompanySettingsContent() {
   const company = !error ? data?.company ?? EMPTY_COMPANY_SETTINGS : EMPTY_COMPANY_SETTINGS;
   const canEdit = !error && !accessError && access?.canEdit === true;
   const [tab, setTab] = useState('profile');
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
 
   useEffect(() => {
     if (SECTIONS.some((s) => s.value === requested)) setTab(requested);
@@ -128,7 +129,8 @@ function CompanySettingsContent() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Company Settings" description={error || accessError ? getApiErrorMessage(error || accessError) : 'Company profile, payout account, team access, security and transaction PIN.'} />
+      <PageHeader title="Company Settings" description="Company profile, payout account, team access, security and transaction PIN." />
+      <PageError error={error || accessError} title="Some settings couldn’t load" />
       <div className={styles.shell}>
         <Card pad="none" className={styles.nav} role="tablist" aria-label="Settings sections">
           {SECTIONS.map((s) => (
@@ -149,7 +151,6 @@ function CompanySettingsContent() {
           {tab === 'notifications' && <NotificationsSection canEdit={canEdit} onToast={showToast} />}
         </div>
       </div>
-      <Toast message={toast} />
     </div>
   );
 }

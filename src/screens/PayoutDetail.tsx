@@ -10,6 +10,7 @@ import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { tripDetailHref } from '../domain/tripLinks';
 import { ReceiptView } from '../components/Receipt';
 import { downloadReceiptPdf } from '../components/receiptPdf';
+import { PageError } from '../components/LoadError';
 
 export function PayoutDetailFromQuery() {
   const params = useSearchParams();
@@ -30,7 +31,8 @@ export function PayoutDetail({ payoutId: explicitId }: { payoutId?: string }) {
   if (!payout || error) {
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
-        <PageHeader title="Payout not found" description={error ? getApiErrorMessage(error) : undefined} />
+        <PageHeader title={error ? 'Couldn’t load this payout' : 'Payout not found'} />
+        <PageError error={error} />
         <Button variant="outline" onClick={() => navigate('/payouts')}>Back to Payouts</Button>
       </div>
     );
@@ -43,7 +45,7 @@ export function PayoutDetail({ payoutId: explicitId }: { payoutId?: string }) {
       <PageHeader
         crumbs={[{ label: 'Payouts', onClick: () => navigate('/payouts') }, payout.id]}
         title={payout.id}
-        description={`${formatNaira(payout.amount)} · ${payout.tripCount ?? '—'} trip(s) · Requested ${payout.requestedOn}`}
+        description={`${formatNaira(payout.amount)} · ${payout.tripCount != null ? `${payout.tripCount} trip(s) · ` : ''}Requested ${payout.requestedOn}`}
         meta={<Badge tone={payoutStatusTone(payout.status)} dot>{payout.status}</Badge>}
         actions={
           <>

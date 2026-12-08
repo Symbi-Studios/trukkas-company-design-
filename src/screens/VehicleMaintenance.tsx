@@ -2,7 +2,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Badge, Button, Card, DataTable, DonutChart, DropdownMenu, EmptyState, Icon, SearchField, Select, SkeletonRow, StatCard, Switch } from '../ds';
+import { Badge, Button, Card, DataTable, DonutChart, DropdownMenu, EmptyState, Icon, SearchField, Select, SkeletonRow, StatCard, Switch, orNA } from '../ds';
 import { useFleetVehicle } from '../store/features/fleet/useFleetVehicle';
 import { useGetFleetEligibilityQuery, useGetFleetMaintenanceQuery, useGetFleetRequirementsQuery, useUpdateFleetVehicleMutation } from '../store/features/fleet/fleetApi';
 import { MAINTENANCE_STATUS_TONE } from '../store/features/fleet/fleetContracts';
@@ -10,15 +10,16 @@ import { RequirementList, TruckRestrictionBanner } from '../components/Maintenan
 import { MaintenanceModal } from '../components/MaintenanceModal';
 import { MaintenanceActionModal, MaintenanceExportButton } from '../components/MaintenanceActions';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { formatNaira } from '../mock/format';
 import { VehicleDetailFrame } from './VehicleDetailFrame';
+import { LoadError } from '../components/LoadError';
 
 const STATUS_TONE = MAINTENANCE_STATUS_TONE;
 const STATUS_OPTIONS = ['All Status', 'Overdue', 'Awaiting Approval', 'Scheduled', 'In Progress', 'Awaiting Verification', 'Completed', 'Verified', 'Declined', 'Cancelled'];
 
 export function VehicleMaintenance() {
-  const { truck } = useFleetVehicle();
+  const { truck, isLoading: truckLoading } = useFleetVehicle();
   const { currentData: maintenanceData, error, isLoading } = useGetFleetMaintenanceQuery(truck?.id, { skip: !truck, refetchOnMountOrArgChange: true });
   const records = error ? undefined : maintenanceData?.records;
   const { currentData: eligibility } = useGetFleetEligibilityQuery(undefined, { skip: !truck, refetchOnMountOrArgChange: true });
@@ -27,7 +28,7 @@ export function VehicleMaintenance() {
   const [updateVehicle, { isLoading: savingReminders }] = useUpdateFleetVehicleMutation();
   const updatingReminders = useRef(false);
   const [action, setAction] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -70,11 +71,11 @@ export function VehicleMaintenance() {
           <Card style={{ display: 'grid', gap: 12 }}>
             <h3 className="tk-title" style={{ margin: 0, fontSize: 14 }}>Maintenance Status</h3>
             <div style={{ display: 'grid', justifyItems: 'center', gap: 10 }}>
-              <DonutChart size={130} thickness={16} data={records && donutData.every((item) => item.value !== null) && donutData.reduce((sum, item) => sum + item.value, 0) === records.length ? donutData : []} centerValue={records?.length ?? '—'} centerLabel="Services" />
+              <DonutChart size={130} thickness={16} data={records && donutData.every((item) => item.value !== null) && donutData.reduce((sum, item) => sum + item.value, 0) === records.length ? donutData : []} centerValue={records?.length} centerLabel="Services" />
               <div style={{ display: 'grid', gap: 6, width: '100%' }}>
                 {donutData.map((d) => (
                   <div key={d.label} style={{ display: 'flex', alignItems: 'center', gap: 8, font: '400 13px/18px var(--tk-font-sans)' }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 999, background: d.color }} /><span style={{ flex: 1, color: 'var(--tk-ink-500)' }}>{d.label}</span><strong>{d.value ?? '—'}</strong>
+                    <span style={{ width: 8, height: 8, borderRadius: 999, background: d.color }} /><span style={{ flex: 1, color: 'var(--tk-ink-500)' }}>{d.label}</span><strong>{orNA(d.value)}</strong>
                   </div>
                 ))}
               </div>
@@ -82,7 +83,7 @@ export function VehicleMaintenance() {
           </Card>
           {next && (
             <Card style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ width: 34, height: 34, borderRadius: 'var(--tk-r-sm)', background: 'var(--tk-blue-soft)', color: 'var(--tk-blue)', display: 'grid', placeItems: 'center', flex: '0 0 auto' }}><Icon name="wrench" size={16} /></span>
+              <span style={{ width: 34, height: 34, borderRadius: 'var(--tk-r-sm)', background: 'var(--tk-surface-sunk)', color: 'var(--tk-ink-500)', boxShadow: 'inset 0 0 0 1px var(--tk-line)', display: 'grid', placeItems: 'center', flex: '0 0 auto' }}><Icon name="wrench" size={16} /></span>
               <span style={{ flex: 1 }}>
                 <strong style={{ display: 'block', font: '600 13px/18px var(--tk-font-sans)' }}>{next.serviceType}</strong>
                 <span className="tk-meta">{next.date}</span>
@@ -117,11 +118,11 @@ export function VehicleMaintenance() {
     >
       <TruckRestrictionBanner view={eligibility?.[truck.id]} action={<Button size="sm" icon="wrench" onClick={() => setScheduleOpen(true)}>Schedule service</Button>} />
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, margin: '16px 0' }}>
-        <StatCard icon="wrench" label="Total Services" value={records?.length ?? '—'} labelPosition="bottom" />
-        <StatCard icon="circle-check" tint="green" label="Completed" value={completed ?? '—'} caption={percent(completed)} />
-        <StatCard icon="clock-3" tint="amber" label="Open" value={upcoming ?? '—'} caption={percent(upcoming)} />
-        <StatCard icon="triangle-alert" tint="red" label="Overdue" value={overdue ?? '—'} caption={percent(overdue)} />
-        <StatCard icon="banknote" tint="blue" label="Total Maintenance Cost" value={money(totalCost)} caption="All time" />
+        <StatCard loading={isLoading || truckLoading} icon="wrench" label="Total Services" value={records?.length} labelPosition="bottom" />
+        <StatCard loading={isLoading || truckLoading} icon="circle-check" tint="green" label="Completed" value={completed} caption={percent(completed)} />
+        <StatCard loading={isLoading || truckLoading} icon="clock-3" tint="amber" label="Open" value={upcoming} caption={percent(upcoming)} />
+        <StatCard loading={isLoading || truckLoading} icon="triangle-alert" tint="red" label="Overdue" value={overdue} caption={percent(overdue)} />
+        <StatCard loading={isLoading || truckLoading} icon="banknote" tint="blue" label="Total Maintenance Cost" value={money(totalCost)} caption="All time" />
       </section>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h3 className="tk-title" style={{ margin: 0 }}>Maintenance Records</h3>
@@ -130,7 +131,7 @@ export function VehicleMaintenance() {
           <Select value={statusFilter} options={STATUS_OPTIONS} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: 160 }} />
         </div>
       </div>
-      {isLoading ? <SkeletonRow columns={6} /> : error ? <EmptyState icon="wrench" title={getApiErrorMessage(error)} /> : filtered.length === 0 ? (
+      {isLoading ? <SkeletonRow columns={6} /> : error ? <LoadError icon="wrench" what="maintenance records" error={error} /> : filtered.length === 0 ? (
         <EmptyState icon="wrench" title="No maintenance records" />
       ) : (
         <DataTable rows={filtered} rowKey={(m) => m.id} columns={[
@@ -143,10 +144,10 @@ export function VehicleMaintenance() {
           { key: 'nextDue', header: 'Next Due', render: (m) => m.nextDue || '—' },
           { key: 'actions', header: 'Actions', render: (m) => m.canEdit || m.canStart || m.canComplete || m.canCancel ? (
             <span style={{ position: 'relative' }}>
-              <Button size="sm" variant="outline" icon="ellipsis" disabled={!!action} onClick={() => setRowMenu(rowMenu === m.id ? null : m.id)} />
+              <Button size="sm" variant="outline" icon="ellipsis" aria-label={`Actions for ${m.serviceType || 'maintenance record'}`} aria-haspopup="menu" aria-expanded={rowMenu === m.id} disabled={!!action} onClick={() => setRowMenu(rowMenu === m.id ? null : m.id)} />
               {rowMenu === m.id && (
-                <span style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 20 }}>
-                  <DropdownMenu width={190} items={[
+                <span style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 'var(--tk-z-dropdown)' }}>
+                  <DropdownMenu width={190} label="Maintenance actions" onClose={() => setRowMenu(null)} items={[
                     ...(m.canStart ? [{ label: 'Start Maintenance', icon: 'circle-play', onClick: () => { setRowMenu(null); setAction({ kind: 'start', record: m }); } }] : []),
                     ...(m.canComplete ? [{ label: 'Record Completion', icon: 'clipboard-check', onClick: () => { setRowMenu(null); setAction({ kind: 'complete', record: m }); } }] : []),
                     { label: 'Edit Record', icon: 'pencil', onClick: () => {
@@ -164,7 +165,6 @@ export function VehicleMaintenance() {
       )}
       {scheduleOpen && <MaintenanceModal key={`${editingRecord?.id ?? ''}-${requirement?.id ?? ''}`} open onClose={() => { setScheduleOpen(false); setEditingRecord(null); setRequirement(null); }} onDone={showToast} truckId={truck.id} record={editingRecord} requirement={requirement} />}
       {action && <MaintenanceActionModal key={action.kind + '-' + action.record.id} record={action.record} action={action.kind} onClose={() => setAction(null)} onDone={(message) => { setAction(null); showToast(message); }} />}
-      <Toast message={toast} />
     </VehicleDetailFrame>
   );
 }

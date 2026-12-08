@@ -3,14 +3,15 @@
 
 import { useRef, useState } from 'react';
 import { useNavigate } from '../router';
-import { Badge, BarChart, Button, Card, DataTable, EmptyState, SearchField, Select, SkeletonRow } from '../ds';
+import { Badge, BarChart, Button, Card, DataTable, EmptyState, SearchField, Select, SkeletonRow, NotAvailable } from '../ds';
 import { useFleetVehicle } from '../store/features/fleet/useFleetVehicle';
 import { useGetFleetTripsQuery, useLazyExportFleetTripsQuery } from '../store/features/fleet/fleetApi';
 import { tripDetailHref } from '../domain/tripLinks';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { formatNaira } from '../mock/format';
 import { VehicleDetailFrame } from './VehicleDetailFrame';
+import { LoadError } from '../components/LoadError';
 
 const STATUS_OPTIONS = ['All Status', 'In Transit', 'Completed', 'Cancelled'];
 
@@ -19,7 +20,7 @@ export function VehicleTripsHistory() {
   const { truck } = useFleetVehicle();
   const { currentData: loadedTrips, error, isLoading } = useGetFleetTripsQuery(truck?.id, { skip: !truck, refetchOnMountOrArgChange: true });
   const trips = error ? undefined : loadedTrips;
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const [exportTrips, { isFetching: exporting }] = useLazyExportFleetTripsQuery();
   const downloading = useRef(false);
   const [query, setQuery] = useState('');
@@ -81,7 +82,7 @@ export function VehicleTripsHistory() {
           </Card>
           <Card style={{ display: 'grid', gap: 8 }}>
             <h3 className="tk-title" style={{ margin: 0, fontSize: 14 }}>Top Routes</h3>
-            {!trips || trips.some((trip) => trip.route === '—') ? <span className="tk-meta">—</span> : routeCounts.length === 0 ? <span className="tk-meta">No trips yet.</span> : routeCounts.map((r) => (
+            {(isLoading || (!truck && !error)) && !trips ? <SkeletonRow variant="list" rows={3} /> : !trips || trips.some((trip) => trip.route === '—') ? <NotAvailable /> : routeCounts.length === 0 ? <span className="tk-meta">No trips yet.</span> : routeCounts.map((r) => (
               <div key={r.route} style={{ display: 'flex', justifyContent: 'space-between', font: '400 13px/20px var(--tk-font-sans)', color: 'var(--tk-ink-500)' }}>
                 <span>{r.route}</span><strong style={{ color: 'var(--tk-ink-900)' }}>{r.count} trip{r.count === 1 ? '' : 's'}</strong>
               </div>
@@ -95,7 +96,7 @@ export function VehicleTripsHistory() {
         <Select value={statusFilter} options={STATUS_OPTIONS} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: 160 }} />
         <Button variant="outline" icon="download" disabled={exporting} onClick={download}>Export</Button>
       </div>
-      {isLoading ? <SkeletonRow columns={6} /> : error ? <EmptyState icon="route" title={getApiErrorMessage(error)} /> : filtered.length === 0 ? (
+      {isLoading ? <SkeletonRow columns={6} /> : error ? <LoadError icon="route" what="trips" error={error} /> : filtered.length === 0 ? (
         <EmptyState icon="route" title="No trips yet" description="This vehicle hasn't been assigned to a trip yet." />
       ) : (
         <DataTable rows={filtered} rowKey={(t) => t.id} onRowClick={(t) => navigate(tripDetailHref(t.id))} columns={[
@@ -107,7 +108,6 @@ export function VehicleTripsHistory() {
           { key: 'status', header: 'Status', render: (t) => <Badge tone={t.status === 'Completed' ? 'success' : t.status === 'Cancelled' ? 'danger' : 'info'}>{t.status}</Badge> },
         ]} />
       )}
-      <Toast message={toast} />
     </VehicleDetailFrame>
   );
 }

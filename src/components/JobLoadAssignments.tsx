@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, DataTable, EmptyState, Modal, SectionCard, Select } from '../ds';
+import { Badge, Button, DataTable, EmptyState, Modal, SectionCard, Select, NotAvailable } from '../ds';
 import { useAssignJobLoadMutation, useGetJobDispatchOptionsQuery } from '../store/features/jobs/jobsApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 
@@ -57,8 +57,8 @@ export function JobLoadAssignments({ job, canAssign, onToast }) {
   const assigned = job.loadAssigned ?? items?.filter((i) => i.assignment).length;
   const total = job.loadTotal ?? items?.length;
   return (
-    <SectionCard title={`${noun} & Drivers`} description={items ? `${assigned ?? '—'} of ${total ?? '—'} assigned to a driver` : undefined} pad="none">
-      {!Array.isArray(items) ? <div style={{ padding: 16 }}><span className="tk-meta">—</span></div> : items.length === 0 ? (
+    <SectionCard title={`${noun} & Drivers`} description={items && assigned != null && total != null ? `${assigned} of ${total} assigned to a driver` : undefined} pad="none">
+      {!Array.isArray(items) ? <div style={{ padding: 16 }}><NotAvailable /></div> : items.length === 0 ? (
         <div style={{ padding: 24 }}><EmptyState icon="container" title={`No ${noun.toLowerCase()} listed on this job`} /></div>
       ) : (
         <DataTable rows={items} rowKey={(i) => i.id ?? i.label} columns={[

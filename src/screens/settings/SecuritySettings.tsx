@@ -1,7 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Badge, Banner, Button, ChoiceCard, EmptyState, Icon, Modal, SectionCard, SkeletonRow, Switch, TextField, useConfirm } from '../../ds';
+import { Badge, Banner, Button, ChoiceCard, EmptyState, Icon, Modal, SectionCard, SkeletonRow, Switch, TextField, useConfirm, NotAvailable } from '../../ds';
 import { useGetOnboardingSecurityQuery } from '../../store/features/auth/onboardingApi';
 import {
   useChangeSettingsPasswordMutation, useGetSettingsSessionsQuery, useSetupSettingsTwoFactorMutation,
@@ -14,6 +14,7 @@ import { useNavigate } from '../../router';
 import { formatSecret, maskPhone, passwordStrength } from '../../domain/security';
 import { CodeInput, PasswordStrength } from '../../components/SecurityInputs';
 import styles from './Settings.module.css';
+import { LoadError } from '../../components/LoadError';
 
 function downloadText(filename, text) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
@@ -222,7 +223,7 @@ function TwoFactorCard({ security, email, canEdit, onToast }) {
         <div>
           <div className={styles.row}>
             <span className={styles.iconTile} data-tone="green"><Icon name={tf.method === 'app' ? 'smartphone' : 'message-square'} size={18} /></span>
-            <span className={styles.rowMain}><strong>{tf.method === 'app' ? 'Authenticator app' : tf.method === 'sms' ? 'Text message (SMS)' : '—'}</strong><small>Enabled {tf.enabledOn}</small></span>
+            <span className={styles.rowMain}><strong>{tf.method === 'app' ? 'Authenticator app' : tf.method === 'sms' ? 'Text message (SMS)' : <NotAvailable />}</strong><small>Enabled {tf.enabledOn}</small></span>
             <Button variant="danger" size="sm" disabled={!canEdit || tf.available !== true} onClick={() => openProof('disable')}>Turn Off</Button>
           </div>
           <div className={styles.row}>
@@ -317,7 +318,7 @@ export function SecuritySettings({ onToast }) {
 
   return (
     <>
-      {(error || preferencesError) && <EmptyState icon="shield-check" title={getApiErrorMessage(error || preferencesError)} />}
+      {(error || preferencesError) && <LoadError icon="shield-check" what="security settings" error={error || preferencesError} compact />}
       <PasswordCard email={account?.email} updatedOn={security.passwordUpdatedOn} canEdit={!accessError && access?.canEdit === true} onToast={onToast} />
       <TwoFactorCard security={security} email={account?.email} canEdit={canEdit && access?.isOwner === true} onToast={onToast} />
       <SectionCard title="Sign-in Alerts">
@@ -325,7 +326,7 @@ export function SecuritySettings({ onToast }) {
       </SectionCard>
       <SectionCard title="Active Sessions" description="Devices currently signed in to your account."
         action={others.length > 0 && <Button variant="outline" icon="log-out" disabled>Sign Out Others</Button>}>
-        {sessionsLoading ? <SkeletonRow variant="list" rows={1} /> : sessionsError ? <EmptyState icon="monitor" title={getApiErrorMessage(sessionsError)} /> : sessions == null && <span className="tk-meta">—</span>}
+        {sessionsLoading ? <SkeletonRow variant="list" rows={1} /> : sessionsError ? <LoadError icon="monitor" what="sessions" error={sessionsError} compact /> : sessions == null && <NotAvailable />}
         {!sessionsLoading && security.sessions.map((s) => (
           <div key={s.id} className={styles.row}>
             <span className={styles.iconTile} data-tone="neutral"><Icon name={/iphone|ios|android/i.test(s.device) ? 'smartphone' : 'monitor'} size={18} /></span>

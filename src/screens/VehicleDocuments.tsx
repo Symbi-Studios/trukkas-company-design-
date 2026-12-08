@@ -9,8 +9,9 @@ import { fleetDocumentCompliance } from '../store/features/fleet/fleetContracts'
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { VEHICLE_REQUIREMENTS, documentStatusTone } from '../domain/documents';
 import { UploadDocumentModal } from '../components/DocumentCompliance';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { VehicleDetailFrame } from './VehicleDetailFrame';
+import { LoadError } from '../components/LoadError';
 
 
 export function VehicleDocuments() {
@@ -20,7 +21,7 @@ export function VehicleDocuments() {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('All Document Types');
   const [uploadType, setUploadType] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
 
   const truckDocs = !error ? documents ?? [] : [];
   const types = useMemo(() => ['All Document Types', ...new Set(truckDocs.map((d) => d.type))], [truckDocs]);
@@ -98,7 +99,7 @@ export function VehicleDocuments() {
         <SearchField style={{ flex: 1 }} placeholder="Search documents..." value={query} onChange={(e) => setQuery(e.target.value)} />
         <Select value={typeFilter} options={types} onChange={(e) => setTypeFilter(e.target.value)} style={{ width: 200 }} />
       </div>
-      {isLoading ? <SkeletonRow columns={6} /> : error ? <EmptyState icon="file-text" title={getApiErrorMessage(error)} /> : filtered.length === 0 ? (
+      {isLoading ? <SkeletonRow columns={6} /> : error ? <LoadError icon="file-text" what="documents" error={error} /> : filtered.length === 0 ? (
         <EmptyState icon="file-text" title="No documents found" />
       ) : (
         <DataTable rows={filtered} rowKey={(d) => d.id} columns={[
@@ -124,7 +125,6 @@ export function VehicleDocuments() {
         }}
         onDone={(doc) => { setUploadType(null); showToast(`${doc.name} submitted for review.`); }}
       />
-      <Toast message={toast} />
     </VehicleDetailFrame>
   );
 }

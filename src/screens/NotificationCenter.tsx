@@ -10,6 +10,8 @@ import {
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { useTopBarSearch } from '../pageSearch';
 import type { NotificationItemProps } from '../ds/components/patterns/NotificationItem';
+import { LoadError, PageError } from '../components/LoadError';
+import { fraction, when } from '../domain/text';
 
 export const NOTIFICATION_TONE: Record<string, NotificationItemProps['tone']> = { document: 'red', job: 'blue', payout: 'green', maintenance: 'orange', review: 'purple', system: 'blue' };
 
@@ -75,15 +77,16 @@ export function NotificationCenter() {
     <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
       <PageHeader
         title="Notifications"
-        description={actionError ? getApiErrorMessage(actionError) : `${unreadCount ?? '—'} unread`}
+        description={when(unreadCount, (n) => `${n} unread`) ?? 'Unread count not available'}
         actions={unreadCount > 0 && <Button variant="outline" disabled={markingRead || markingAll} onClick={markAll}>Mark all as read</Button>}
       />
+      <PageError error={actionError} onClose={() => setActionError(null)} />
       <div style={{ display: 'flex', gap: 8 }}>
         {['all', 'unread'].map((value) => (
           <button key={value} type="button" onClick={() => { setFilter(value); setReadHere(new Set()); }} style={{
             height: 34, padding: '0 14px', borderRadius: 'var(--tk-r-pill)',
             border: '1px solid ' + (filter === value ? 'var(--tk-blue)' : 'var(--tk-line-strong)'),
-            background: filter === value ? 'var(--tk-blue-soft)' : '#fff',
+            background: filter === value ? 'var(--tk-blue-soft)' : 'var(--tk-surface)',
             color: filter === value ? 'var(--tk-blue)' : 'var(--tk-ink-500)',
             font: '600 13px/1 var(--tk-font-sans)', cursor: 'pointer', textTransform: 'capitalize',
           }}>{value}</button>
@@ -93,7 +96,7 @@ export function NotificationCenter() {
         {isLoading ? (
           <SkeletonRow variant="list" rows={4} style={{ padding: '0 16px' }} />
         ) : error ? (
-          <EmptyState icon="bell" title={getApiErrorMessage(error)} />
+          <LoadError icon="bell" what="notifications" error={error} />
         ) : filtered.length === 0 ? (
           <EmptyState icon="bell" title={query ? 'No notifications match your search' : 'No notifications'} />
         ) : (

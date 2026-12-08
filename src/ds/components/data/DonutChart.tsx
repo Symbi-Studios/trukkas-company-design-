@@ -1,4 +1,5 @@
 import React from 'react';
+import { isMissing } from '../core/NotAvailable';
 
 /** Donut with a centred total. Segments are { label, value, color }. */
 export function DonutChart({ data = [], size = 168, thickness = 22, centerValue, centerLabel, style }: DonutChartProps) {
@@ -24,7 +25,7 @@ export function DonutChart({ data = [], size = 168, thickness = 22, centerValue,
           return el;
         })}
       </g>
-      {(centerValue != null) && (
+      {!isMissing(centerValue) && (
         <text x="50%" y="48%" textAnchor="middle" dominantBaseline="middle"
               style={{ font: '700 26px var(--tk-font-sans)', fill: 'var(--tk-ink-900)' }}>{centerValue}</text>
       )}

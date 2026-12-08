@@ -94,24 +94,9 @@
   display: grid;
   place-items: center;
   border-radius: var(--tk-r-md);
-  background: var(--tk-blue-soft);
-  color: var(--tk-blue);
-}
-.keyIcon[data-tone="green"] {
-  background: var(--tk-success-soft);
-  color: var(--tk-success);
-}
-.keyIcon[data-tone="red"] {
-  background: var(--tk-danger-soft);
-  color: var(--tk-danger);
-}
-.keyIcon[data-tone="purple"] {
-  background: var(--tk-purple-soft);
-  color: var(--tk-purple);
-}
-.keyIcon[data-tone="neutral"] {
-  background: var(--tk-neutral-soft);
+  background: var(--tk-surface-sunk);
   color: var(--tk-ink-500);
+  box-shadow: inset 0 0 0 1px var(--tk-line);
 }
 .keyCopy {
   display: grid;
@@ -158,7 +143,7 @@
   background: var(--tk-success);
 }
 .routeEnd {
-  background: #fff;
+  background: var(--tk-surface);
   border: 4px solid var(--tk-danger);
 }
 .routeDash {

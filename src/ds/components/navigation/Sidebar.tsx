@@ -16,7 +16,7 @@ export function Sidebar({ collapsed, children, header, footer, onCollapse, style
         flex: "0 0 auto",
         display: "flex",
         flexDirection: "column",
-        background: "#fff",
+        background: "var(--tk-surface)",
         borderRight: "1px solid var(--tk-line)",
         height: "100%",
         overflowY: "auto",
@@ -43,6 +43,9 @@ export function Sidebar({ collapsed, children, header, footer, onCollapse, style
         <button
           type="button"
           onClick={onCollapse}
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand menu" : undefined}
           style={{
             display: "flex",
             alignItems: "center",
@@ -61,8 +64,9 @@ export function Sidebar({ collapsed, children, header, footer, onCollapse, style
           <Icon
             name={collapsed ? "chevrons-right" : "chevrons-left"}
             size={16}
+            aria-hidden="true"
           />
-          {!collapsed && "Collapse Menu"}
+          {!collapsed && <span aria-hidden="true">Collapse menu</span>}
         </button>
       )}
     </aside>

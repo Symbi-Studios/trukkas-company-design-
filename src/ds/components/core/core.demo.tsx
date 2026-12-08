@@ -34,7 +34,7 @@ function Demo() {
         <Badge>Active</Badge><Badge>In Transit</Badge><Badge>Expiring Soon</Badge>
         <Badge>Expired</Badge><Badge>Draft</Badge><Badge dot>On Trip</Badge>
         <Tag tone="orange">Break-bulk</Tag><Tag tone="purple">Super Admin</Tag><Tag tone="teal">Warehousing</Tag>
-        <Avatar name="Dee Caulcrick" size={32} /><Avatar name="Trukkas Admin" square size={32} tone="var(--tk-navy)" />
+        <Avatar name="Dee Caulcrick" size={32} /><Avatar name="Trukkas Admin" square size={32} tone="var(--tk-blue-solid)" />
       </div>
       <div style={{ display: 'flex', gap: 12 }}>
         <SectionCard title="Rule Details" icon="file-text" style={{ flex: 1 }}

@@ -2,10 +2,11 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Avatar, Badge, Button, DataTable, EmptyState, Modal, SectionCard, SkeletonRow } from '../ds';
+import { Avatar, Badge, Button, DataTable, EmptyState, Modal, SectionCard, SkeletonRow, NotAvailable } from '../ds';
 import { useGetCompanyDriverInvitationsQuery, useCancelCompanyDriverInvitationMutation } from '../store/features/drivers/driversApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import styles from '../components/AssignModals.module.css';
+import { LoadError } from '../components/LoadError';
 
 const STATUS_TONE = { PENDING: 'info', REDEEMED: 'success', EXPIRED: 'warning', CANCELLED: 'neutral' };
 
@@ -26,8 +27,8 @@ export function DriverInvitations({ onToast, onRefresh }) {
     <>
       <SectionCard title="Driver Invitations" description="Drivers join your company after entering their invitation code in the app." pad="none"
         action={<Button variant="outline" size="sm" icon="refresh-cw" disabled={isFetching || cancelling} onClick={() => { void refetch(); onRefresh?.(); }}>Refresh</Button>}>
-        {isLoading ? <SkeletonRow columns={5} /> : loadError ? <EmptyState icon="send" title={getApiErrorMessage(loadError)} />
-          : invitations === undefined ? <span className="tk-meta">—</span> : invitations.length === 0 ? <EmptyState icon="send" title="No driver invitations yet" />
+        {isLoading ? <SkeletonRow columns={5} /> : loadError ? <LoadError icon="send" what="invitations" error={loadError} />
+          : invitations === undefined ? <NotAvailable /> : invitations.length === 0 ? <EmptyState icon="send" title="No driver invitations yet" />
             : <DataTable rows={invitations} rowKey={(row) => row.id} columns={[
               { key: 'driver', header: 'Driver', render: (row) => <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Avatar name={row.name} src={row.photo || undefined} size={30} /><strong>{row.name}</strong></span> },
               { key: 'status', header: 'Status', render: (row) => <Badge tone={STATUS_TONE[row.status]} dot>{row.statusLabel}</Badge> },

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icon } from '../../assets/icons/Icon';
 import { useDialogFocus } from './useDialogFocus';
+import { InlineAlerts } from './AlertSlot';
 
 /** Centered dialog over a scrim. Controlled — mount only what's `open`.
  *  Closes on scrim click, the × button, and Escape (top dialog only when stacked).
@@ -14,7 +15,7 @@ export function Modal({ open, onClose, title, description, width = 480, footer, 
   if (!open) return null;
   return (
     <div className="tk-modal-scrim" role="presentation" onClick={close}
-      style={{ position: 'fixed', inset: 0, background: 'var(--tk-scrim)', zIndex: 100,
+      style={{ position: 'fixed', inset: 0, background: 'var(--tk-scrim)', zIndex: 'var(--tk-z-modal)' as unknown as number,
                display: 'grid', placeItems: 'center', padding: 24,
                animation: 'tk-fade-in var(--tk-dur) var(--tk-ease)' }}>
       <div ref={panelRef} className="tk-modal" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}
@@ -36,7 +37,7 @@ export function Modal({ open, onClose, title, description, width = 480, footer, 
           </button>}
         </div>
         <div className="tk-scroll tk-modal-body" style={{ padding: '0 24px 20px', overflow: 'auto', flex: 1, minHeight: 0 }}>
-          {children}
+          <InlineAlerts>{children}</InlineAlerts>
         </div>
         {footer && (
           <div className="tk-modal-footer" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', padding: '16px 24px',

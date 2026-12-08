@@ -19,6 +19,7 @@ import { useGetNotificationUnreadCountQuery } from "./store/features/notificatio
 import { setActiveCompany, clearSession } from "./store/features/auth/authSlice";
 import { baseApi } from "./store/api/baseApi";
 import { AppLoadingScreen } from "./components/AppLoadingScreen";
+import { ToastHost } from "./components/Toast";
 import { useGetPayoutRecordsQuery } from "./store/features/payouts/payoutsApi";
 import { useGetAvailableJobsQuery, useGetJobDetailQuery, useGetMyJobsQuery } from "./store/features/jobs/jobsApi";
 import { onScreenSearch } from "./pageSearch";
@@ -66,18 +67,18 @@ export function CompanyShell({ children }) {
   const [routeJobId, setRouteJobId] = React.useState(null);
   const { currentData: routeJob } = useGetJobDetailQuery(routeJobId, { skip: !account || loggingOut || !routeJobId || PUBLIC_ROUTES.has(pathname) });
   const jobSearchDisabled = !account || loggingOut || PUBLIC_ROUTES.has(pathname) || !globalSearch.trim();
-  const { data: availableJobs } = useGetAvailableJobsQuery(undefined, { skip: jobSearchDisabled });
-  const { data: myJobs } = useGetMyJobsQuery(undefined, { skip: jobSearchDisabled });
+  const { data: availableJobs, isLoading: s1, error: e1 } = useGetAvailableJobsQuery(undefined, { skip: jobSearchDisabled });
+  const { data: myJobs, isLoading: s2, error: e2 } = useGetMyJobsQuery(undefined, { skip: jobSearchDisabled });
   const jobs = React.useMemo(() => [...new Map([...(availableJobs ?? []), ...(myJobs ?? [])].map((job) => [job.id, job])).values()], [availableJobs, myJobs]);
-  const { data: companyTrips } = useGetCompanyTripsQuery(undefined, {
+  const { data: companyTrips, isLoading: s3, error: e3 } = useGetCompanyTripsQuery(undefined, {
     skip: !account || loggingOut || PUBLIC_ROUTES.has(pathname) || !globalSearch.trim(),
   });
   const trips = companyTrips || [];
-  const { data: companyFleet } = useGetFleetQuery(undefined, { skip: jobSearchDisabled });
+  const { data: companyFleet, isLoading: s4, error: e4 } = useGetFleetQuery(undefined, { skip: jobSearchDisabled });
   const trucks = companyFleet ?? [];
-  const { data: companyDrivers } = useGetCompanyDriversQuery(undefined, { skip: jobSearchDisabled });
+  const { data: companyDrivers, isLoading: s5, error: e5 } = useGetCompanyDriversQuery(undefined, { skip: jobSearchDisabled });
   const drivers = companyDrivers ?? [];
-  const { data: payoutData } = useGetPayoutRecordsQuery(undefined, { skip: jobSearchDisabled });
+  const { data: payoutData, isLoading: s6, error: e6 } = useGetPayoutRecordsQuery(undefined, { skip: jobSearchDisabled });
   const payouts = payoutData?.records ?? [];
   const [section, detailId] = pathname.split("/").slice(1);
   // A won/past job's detail page belongs to My Jobs; open requests to Find Jobs.
@@ -88,6 +89,8 @@ export function CompanyShell({ children }) {
   // dropdown offers matches from across the workspace.
   const searchKey = pathname === "/support/guides" ? "support-guides" : !detailId && activeId;
   const searchPlaceholder = SEARCH_PLACEHOLDER[searchKey] || "Search jobs, trips, trucks, drivers...";
+  const searchLoading = s1 && s2 && s3 && s4 && s5 && s6;
+  const searchUnavailable = Boolean(e1 || e2 || e3 || e4 || e5 || e6);
   const searchResults = React.useMemo(
     () => searchWorkspace(globalSearch, { jobs, trips, trucks, drivers, payouts }),
     [globalSearch, jobs, trips, trucks, drivers, payouts],
@@ -168,7 +171,7 @@ export function CompanyShell({ children }) {
               icon={item.icon}
               label={item.label}
               active={item.id === activeId}
-              onClick={() => router.push("/" + item.id)}
+              href={"/" + item.id}
             />
           ))}
         </React.Fragment>
@@ -196,6 +199,8 @@ export function CompanyShell({ children }) {
             );
           }}
           searchResults={searchResults}
+          searchLoading={searchLoading}
+          searchUnavailable={searchUnavailable}
           onSearchSelect={(item) => router.push(item.to)}
           health={null}
           onNotifications={() => router.push("/notifications")}
@@ -210,6 +215,7 @@ export function CompanyShell({ children }) {
     >
       <React.Suspense fallback={null}><JobNavigationObserver pathname={pathname} onChange={setRouteJobId} /></React.Suspense>
       <NotificationLiveUpdates />
+      <ToastHost />
       {children}
     </AppShell>
   );

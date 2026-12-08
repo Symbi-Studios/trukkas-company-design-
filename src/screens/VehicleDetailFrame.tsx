@@ -9,9 +9,10 @@ import { useFleetVehicle } from '../store/features/fleet/useFleetVehicle';
 import { useLazyExportFleetVehicleQuery, useUpdateFleetVehicleMutation } from '../store/features/fleet/fleetApi';
 import { fleetDetailHref } from '../domain/fleetLinks';
 import { getApiErrorMessage, isNotFoundError } from '../store/api/getApiErrorMessage';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import { EditFleetVehicleModal } from '../components/FleetVehicleModals';
+import { LoadError } from '../components/LoadError';
 
 const TABS = [
   { value: 'overview', label: 'Overview', href: '' },
@@ -30,7 +31,7 @@ export function VehicleDetailFrame({ tab, title, description, primaryAction, chi
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [moreOpen, setMoreOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const [updateVehicle, { isLoading: updating }] = useUpdateFleetVehicleMutation();
   const [exportVehicle, { isFetching: exporting }] = useLazyExportFleetVehicleQuery();
   const mutating = useRef(false);
@@ -77,7 +78,7 @@ export function VehicleDetailFrame({ tab, title, description, primaryAction, chi
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
         <PageHeader title={notFound ? 'Vehicle not found' : 'Couldn’t load this vehicle'} />
-        {error && !notFound && <EmptyState icon="truck" title={getApiErrorMessage(error)} action={<Button variant="outline" icon="refresh-cw" onClick={refetch}>Try Again</Button>} />}
+        {error && !notFound && <LoadError icon="truck" what="this vehicle" error={error} onRetry={refetch} />}
         <Button variant="outline" onClick={() => navigate('/fleet')}>Back to Fleet</Button>
       </div>
     );
@@ -105,10 +106,10 @@ export function VehicleDetailFrame({ tab, title, description, primaryAction, chi
             </Button>
             {primaryAction}
             <div style={{ position: 'relative' }}>
-              <Button variant="outline" iconRight="chevron-down" disabled={updating || exporting} onClick={() => setMoreOpen((v) => !v)}>More Actions</Button>
+              <Button variant="outline" iconRight="chevron-down" aria-haspopup="menu" aria-expanded={moreOpen} disabled={updating || exporting} onClick={() => setMoreOpen((v) => !v)}>More Actions</Button>
               {moreOpen && (
-                <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 30 }}>
-                  <DropdownMenu width={220} items={[
+                <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 'var(--tk-z-dropdown)' }}>
+                  <DropdownMenu width={220} label="More actions" onClose={() => setMoreOpen(false)} items={[
                     { label: 'Edit Truck', icon: 'pencil', onClick: () => { setMoreOpen(false); setEditOpen(true); } },
                     { label: 'Export Data', icon: 'download', onClick: download },
                     { divider: true },
@@ -172,7 +173,6 @@ export function VehicleDetailFrame({ tab, title, description, primaryAction, chi
         </div>
       </div>
       {confirmDialog}
-      <Toast message={toast} />
       {editOpen && <EditFleetVehicleModal key={truck.id} truck={truck} onClose={() => setEditOpen(false)} />}
     </div>
   );

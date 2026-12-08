@@ -5,6 +5,7 @@
 export { Icon } from './ds/assets/icons/Icon';
 
 export { Avatar } from './ds/components/core/Avatar';
+export { NotAvailable, ValueLoading, isMissing, orNA } from './ds/components/core/NotAvailable';
 export { TK_STATUS, Badge } from './ds/components/core/Badge';
 export { Button } from './ds/components/core/Button';
 export { Card } from './ds/components/core/Card';
@@ -19,6 +20,12 @@ export { Tag } from './ds/components/core/Tag';
 
 export { BarChart } from './ds/components/data/BarChart';
 export { DataTable } from './ds/components/data/DataTable';
+export { DataBoard } from './ds/components/data/DataBoard';
+export type { BoardCard, BoardField, BoardLane, DataBoardProps } from './ds/components/data/DataBoard';
+export { ViewToggle, useTableView } from './ds/components/data/ViewToggle';
+export type { TableView } from './ds/components/data/ViewToggle';
+export { SideDrawer, DrawerSection, DrawerFacts } from './ds/components/patterns/SideDrawer';
+export { RouteStack } from './ds/components/patterns/RouteStack';
 export { DonutChart } from './ds/components/data/DonutChart';
 export { LegendList } from './ds/components/data/LegendList';
 export { LineChart } from './ds/components/data/LineChart';
@@ -27,9 +34,11 @@ export { ProgressBar } from './ds/components/data/ProgressBar';
 export { RankBarList } from './ds/components/data/RankBarList';
 export { Sparkline } from './ds/components/data/Sparkline';
 export { StatCard } from './ds/components/data/StatCard';
+export { ShortMoney, shortMoneyValue } from './ds/components/data/ShortMoney';
 export { TableToolbar } from './ds/components/data/TableToolbar';
 
 export { Banner } from './ds/components/feedback/Banner';
+export { AlertSlotContext, InlineAlerts } from './ds/components/feedback/AlertSlot';
 export { ConfirmDialog, useConfirm } from './ds/components/feedback/ConfirmDialog';
 export type { ConfirmOptions } from './ds/components/feedback/ConfirmDialog';
 export { CountBadge } from './ds/components/feedback/CountBadge';
@@ -61,6 +70,7 @@ export { SidebarNavItem } from './ds/components/navigation/SidebarNavItem';
 export { SidebarSectionLabel } from './ds/components/navigation/SidebarSectionLabel';
 export { Tabs } from './ds/components/navigation/Tabs';
 export { TopBar } from './ds/components/navigation/TopBar';
+export { ThemeToggle } from './ds/components/navigation/ThemeToggle';
 
 export { ActivityFeed } from './ds/components/patterns/ActivityFeed';
 export { AlertRow } from './ds/components/patterns/AlertRow';

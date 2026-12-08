@@ -9,6 +9,7 @@ import { useFleetVehicle } from '../store/features/fleet/useFleetVehicle';
 import { useGetFleetFuelLogsQuery } from '../store/features/fleet/fleetApi';
 import { formatNaira } from '../mock/format';
 import { VehicleDetailFrame } from './VehicleDetailFrame';
+import { LoadError } from '../components/LoadError';
 
 export function VehicleFuelCosts() {
   const { truck } = useFleetVehicle();
@@ -43,13 +44,13 @@ export function VehicleFuelCosts() {
         <StatCard icon="gauge" tint="purple" label="Net (Earnings − Maintenance)" value={money(truck?.netAfterMaintenance)} caption={incomplete === null || incomplete === undefined ? '—' : incomplete > 0 ? 'Incomplete: some maintenance costs are missing' : undefined} labelPosition="bottom" />
       </section>
       <section className="tk-money-stats" data-fit style={{ gap: 12, marginBottom: 20 }}>
-        <StatCard icon="fuel" label="Fuel Purchased" value={litres(fuel?.totalLitres)} labelPosition="bottom" />
-        <StatCard icon="banknote" label="Fuel Spend" value={money(fuel?.totalAmount)} labelPosition="bottom" />
-        <StatCard icon="fuel" label="This Month's Fuel Spend" value={money(fuel?.monthAmount)} labelPosition="bottom" />
-        <StatCard icon="gauge" label="Average Price per Litre" value={money(fuel?.averagePricePerLitre)} labelPosition="bottom" />
+        <StatCard loading={fuelLoading} icon="fuel" label="Fuel Purchased" value={litres(fuel?.totalLitres)} labelPosition="bottom" />
+        <StatCard loading={fuelLoading} icon="banknote" label="Fuel Spend" value={money(fuel?.totalAmount)} labelPosition="bottom" />
+        <StatCard loading={fuelLoading} icon="fuel" label="This Month's Fuel Spend" value={money(fuel?.monthAmount)} labelPosition="bottom" />
+        <StatCard loading={fuelLoading} icon="gauge" label="Average Price per Litre" value={money(fuel?.averagePricePerLitre)} labelPosition="bottom" />
       </section>
       <h3 className="tk-title" style={{ marginBottom: 12 }}>Fuel Purchases</h3>
-      {fuelLoading ? <SkeletonRow columns={7} /> : fuelError ? <EmptyState icon="fuel" title={getApiErrorMessage(fuelError)} /> : !fuel?.logs.length ? (
+      {fuelLoading ? <SkeletonRow columns={7} /> : fuelError ? <LoadError icon="fuel" what="fuel logs" error={fuelError} /> : !fuel?.logs.length ? (
         <EmptyState icon="fuel" title="No fuel purchases" />
       ) : <DataTable rows={fuel.logs} rowKey={(entry) => entry.id} columns={[
         { key: 'date', header: 'Date', render: (entry) => entry.date },

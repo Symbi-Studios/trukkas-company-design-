@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Link, useNavigate } from '../router';
-import { Button, Card, EmptyState, Icon, PageHeader, SearchField, SkeletonRow } from '../ds';
+import { Button, Card, EmptyState, Icon, PageHeader, SearchField, SkeletonRow, orNA, NotAvailable } from '../ds';
 import { useSearchParams } from 'next/navigation';
 import { useGetSupportGuidesQuery } from '../store/features/support/supportApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -11,6 +11,7 @@ import { syncTopBarSearch, useTopBarSearch } from '../pageSearch';
 import { SUPPORT_TOPICS, topicBySlug } from '../domain/support';
 import styles from './Guides.module.css';
 import type { GuideSummary, GuideTopic } from '../store/features/support/supportTypes';
+import { LoadError } from '../components/LoadError';
 
 export const ticketHref = (topic: GuideTopic | null | undefined) => (topic ? `/support/new?category=${encodeURIComponent(topic.value)}` : '/support/new');
 
@@ -23,7 +24,7 @@ export function GuideCard({ guide, showTopic = true }: { guide: GuideSummary; sh
       <strong>{guide.title}</strong>
       <p>{guide.summary}</p>
       <span className={styles.cardFoot}>
-        <span className={styles.meta}><Icon name="clock" size={13} /> {guide.readMinutes ?? '—'} min read</span>
+        {guide.readMinutes != null && <span className={styles.meta}><Icon name="clock" size={13} /> {guide.readMinutes} min read</span>}
         <span className={styles.readMore}>Read more <Icon name="arrow-right" size={14} /></span>
       </span>
     </Link>
@@ -85,7 +86,7 @@ export function HelpGuides() {
         />
         <div className={styles.chips} role="tablist" aria-label="Filter by topic">
           <button type="button" role="tab" aria-selected={!topicSlug} className={`${styles.chip} ${!topicSlug ? styles.chipActive : ''}`} onClick={() => chooseTopic('')}>
-            All topics <span>{guides ? guides.length : '—'}</span>
+            All topics <span>{guides ? guides.length : <NotAvailable />}</span>
           </button>
           {SUPPORT_TOPICS.map((t) => (
             <button key={t.slug} type="button" role="tab" aria-selected={topicSlug === t.slug}
@@ -106,7 +107,7 @@ export function HelpGuides() {
         </div>
       )}
 
-      {isFetching ? <SkeletonRow columns={3} /> : error ? <Card><EmptyState icon="life-buoy" title={getApiErrorMessage(error)} /></Card> : visible.length === 0 ? (
+      {isFetching ? <SkeletonRow columns={3} /> : error ? <Card><LoadError icon="life-buoy" what="help guides" error={error} /></Card> : visible.length === 0 ? (
         <Card>
           <EmptyState icon="search" title="No guides match your search"
             description="Try different words, pick another topic, or ask our support team." />

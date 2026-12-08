@@ -1,6 +1,6 @@
 import React from 'react';
 export function CountBadge({ count, tone = 'danger', style }: CountBadgeProps) {
-  const map = { danger: ['var(--tk-danger-solid)', '#fff'], blue: ['var(--tk-blue)', '#fff'],
+  const map = { danger: ['var(--tk-danger-solid)', '#fff'], blue: ['var(--tk-blue-solid)', 'var(--tk-on-solid)'],
                 soft: ['var(--tk-blue-soft)', 'var(--tk-blue)'],
                 warning: ['var(--tk-warning-soft)', 'var(--tk-warning)'] };
   const [bg, fg] = map[tone] || map.danger;

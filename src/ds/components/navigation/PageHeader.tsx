@@ -1,26 +1,28 @@
+'use client';
 import React from 'react';
-import { Breadcrumbs } from './Breadcrumbs';
+import { usePathname } from 'next/navigation';
+import { Breadcrumbs, type Crumb } from './Breadcrumbs';
 
-/** Title block: breadcrumbs, 28/700 title, one-line description, right-hand actions. */
+/** Title block: breadcrumbs, title, description, right-hand actions. */
 export function PageHeader({ crumbs, title, description, actions, meta, style }: PageHeaderProps) {
+  const pathname = usePathname() || '/';
+  // The dashboard is home: a trail there would only repeat its own title.
+  const onDashboard = pathname === '/' || pathname.startsWith('/dashboard');
+  const items = onDashboard ? [] : crumbs || [];
   return (
-    <div className="tk-page-header" style={{ display: 'grid', gap: 10, ...style }}>
-      {crumbs && <Breadcrumbs items={crumbs} />}
-      <div className="tk-page-header-row" style={{ display: 'flex', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
-        <div className="tk-page-header-copy" style={{ flex: 1, minWidth: 240, display: 'grid', gap: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+    <header className="tk-page-header" style={style}>
+      {items.length > 0 && <Breadcrumbs items={items} />}
+      <div className="tk-page-header-row">
+        <div className="tk-page-header-copy">
+          <div className="tk-page-header-title">
             <h1 className="tk-display">{title}</h1>
             {meta}
           </div>
-          {description && (
-            <p style={{ margin: 0, font: '400 14px/20px var(--tk-font-sans)', color: 'var(--tk-ink-400)' }}>
-              {description}
-            </p>
-          )}
+          {description && <p className="tk-page-header-description">{description}</p>}
         </div>
-        {actions && <div className="tk-page-header-actions" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>{actions}</div>}
+        {actions && <div className="tk-page-header-actions">{actions}</div>}
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -28,7 +30,7 @@ export function PageHeader({ crumbs, title, description, actions, meta, style }:
  * @startingPoint section="Navigation" subtitle="Page title block with actions" viewport="700x150"
  */
 export interface PageHeaderProps {
-  crumbs?: Array<string | { label: React.ReactNode; onClick?: () => void }>;
+  crumbs?: Array<string | Crumb>;
   title: React.ReactNode;
   /** one factual sentence describing what the page manages */
   description?: React.ReactNode;

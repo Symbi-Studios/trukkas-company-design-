@@ -2,17 +2,18 @@ import React from 'react';
 import { Icon } from '../../assets/icons/Icon';
 import { CountBadge } from '../feedback/CountBadge';
 
-const TINT = { red: ['var(--tk-danger-soft)', 'var(--tk-danger)'],
-               amber: ['var(--tk-warning-soft)', 'var(--tk-warning)'],
-               blue: ['var(--tk-blue-soft)', 'var(--tk-blue)'],
-               green: ['var(--tk-success-soft)', 'var(--tk-success)'] };
+// Neutral tile; only the glyph of a red or amber alert keeps its colour, since that is the message.
+const TINT = { red: ['var(--tk-surface-sunk)', 'var(--tk-danger)'],
+               amber: ['var(--tk-surface-sunk)', 'var(--tk-warning-ink)'],
+               blue: ['var(--tk-surface-sunk)', 'var(--tk-ink-500)'],
+               green: ['var(--tk-surface-sunk)', 'var(--tk-ink-500)'] };
 
 /** "Alerts & Pending Actions": tinted glyph, what needs doing, the count, the permitted action. */
 export function AlertRow({ icon = 'triangle-alert', tone = 'red', title, description, count, action, style }: AlertRowProps) {
   const [bg, fg] = TINT[tone] || TINT.red;
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', ...style }}>
-      <span style={{ width: 32, height: 32, borderRadius: 'var(--tk-r-sm)', background: bg, color: fg,
+      <span style={{ width: 32, height: 32, borderRadius: 'var(--tk-r-sm)', background: bg, color: fg, boxShadow: 'inset 0 0 0 1px var(--tk-line)',
                      display: 'grid', placeItems: 'center', flex: '0 0 auto' }}>
         <Icon name={icon} size={16} />
       </span>

@@ -1,4 +1,4 @@
-import { Icon, ProgressBar } from '../ds';
+import { Icon, ProgressBar, NotAvailable } from '../ds';
 import { TRIP_STAGES } from '../domain/trips';
 import styles from './TripStepper.module.css';
 
@@ -8,7 +8,7 @@ export function TripStepper({ trip, showBar = true, compact = false }: { trip: {
   const cancelled = trip.status === 'Cancelled';
   return (
     <div className={styles.wrap}>
-      {showBar && (trip.progress === null ? <span className="tk-meta">—</span> : <ProgressBar value={trip.progress} height={6} color={cancelled ? 'var(--tk-danger)' : 'var(--tk-blue)'} />)}
+      {showBar && (trip.progress === null ? <NotAvailable /> : <ProgressBar value={trip.progress} height={6} color={cancelled ? 'var(--tk-danger)' : 'var(--tk-blue)'} />)}
       <ol className={`${styles.steps} ${compact ? styles.compact : ''}`}>
         {TRIP_STAGES.map((stage, index) => {
           const state = cancelled ? 'pending'

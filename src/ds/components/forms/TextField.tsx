@@ -5,7 +5,7 @@ import { DatePicker } from './DatePicker';
 const shell = (invalid: boolean, focused: boolean, disabled?: boolean) => ({
   display: 'flex', alignItems: 'center', gap: 8,
   height: 'var(--tk-h-input)', padding: '0 12px',
-  background: disabled ? 'var(--tk-surface-sunk)' : '#fff',
+  background: disabled ? 'var(--tk-surface-sunk)' : 'var(--tk-surface)',
   border: '1px solid ' + (invalid ? 'var(--tk-danger)' : focused ? 'var(--tk-blue)' : 'var(--tk-line-strong)'),
   borderRadius: 'var(--tk-r-md)',
   boxShadow: focused ? (invalid ? 'var(--tk-focus-ring-danger)' : 'var(--tk-focus-ring)') : 'none',
@@ -24,7 +24,7 @@ export function TextField({ label, required, hint, error, icon, suffix, disabled
   // Every password field gets a show/hide toggle, so people can check what they typed.
   const isPassword = rest.type === 'password';
   return (
-    <label className="tk-field" style={{ display: 'grid', gap: 6, ...style }}>
+    <label className="tk-field" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6, minWidth: 0, ...style }}>
       {label && (
         <span style={{ font: '500 13px/18px var(--tk-font-sans)', color: 'var(--tk-ink-500)' }}>
           {label}{required && <span style={{ color: 'var(--tk-danger)' }}> *</span>}

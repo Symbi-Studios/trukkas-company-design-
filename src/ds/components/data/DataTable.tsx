@@ -1,5 +1,6 @@
 import React from "react";
 import { Checkbox } from "../forms/Checkbox";
+import { NotAvailable, isMissing } from "../core/NotAvailable";
 
 /**
  * The console list table. Columns declare { key, header, width, align, render }.
@@ -18,6 +19,8 @@ export function DataTable<T>({
   coloredHeader,
   expandedRowKeys = [],
   renderExpandedRow,
+  emptyLabel = 'Nothing to show yet',
+  emptyAs,
 }: DataTableProps<T>) {
   const allOn = rows.length > 0 && selected.length === rows.length;
   const cell = {
@@ -76,6 +79,11 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody>
+          {rows.length === 0 && emptyLabel !== null && (
+            <tr>
+              <td colSpan={columns.length + (selectable ? 1 : 0)} className="tk-meta" style={{ padding: '28px 16px', textAlign: 'center' }}>{emptyLabel}</td>
+            </tr>
+          )}
           {rows.map((r, i) => {
             const k = rowKey(r, i);
             const on = selected.includes(k);
@@ -118,7 +126,7 @@ export function DataTable<T>({
                       color: "var(--tk-ink-500)",
                     }}
                   >
-                    {c.render ? c.render(r) : (r as Record<string, React.ReactNode>)[c.key]}
+                    {(() => { const value = c.render ? c.render(r) : (r as Record<string, React.ReactNode>)[c.key]; return emptyAs !== null && isMissing(value) ? emptyAs ?? <NotAvailable /> : value; })()}
                   </td>
                 ))}
               </tr>
@@ -166,5 +174,9 @@ export interface DataTableProps<T = any> {
   tableLayout?: 'auto' | 'fixed';
   expandedRowKeys?: Array<string | number>;
   renderExpandedRow?: (row: T) => React.ReactNode;
+  /** shown in place of a missing cell value (null, '', '—'); default the Not available badge, null leaves cells as they are */
+  emptyAs?: React.ReactNode;
+  /** one quiet line shown under the headers when there are no rows; null shows nothing */
+  emptyLabel?: React.ReactNode;
   style?: React.CSSProperties;
 }

@@ -2,7 +2,7 @@ import React from 'react';
 import { Icon } from '../../assets/icons/Icon';
 
 /** Primary action with an attached caret, divided by a translucent white rule. */
-export function SplitButton({ variant = 'primary', icon, children, onAction, onToggle, style }: SplitButtonProps) {
+export function SplitButton({ variant = 'primary', icon, children, onAction, onToggle, expanded, toggleLabel = 'More options', style }: SplitButtonProps) {
   const bg = variant === 'accent' ? 'var(--tk-orange)' : 'var(--tk-blue)';
   const btn = { background: 'transparent', border: 0, color: '#fff', cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', gap: 8, height: '100%', padding: '0 14px',
@@ -14,7 +14,7 @@ export function SplitButton({ variant = 'primary', icon, children, onAction, onT
         {icon && <Icon name={icon} size={16} />}{children}
       </button>
       <div style={{ width: 1, background: 'rgba(255,255,255,.28)' }} />
-      <button type="button" onClick={onToggle} aria-label="More options" style={{ ...btn, padding: '0 9px' }}>
+      <button type="button" onClick={onToggle} aria-label={toggleLabel} aria-haspopup="menu" aria-expanded={expanded} style={{ ...btn, padding: '0 9px' }}>
         <Icon name="chevron-down" size={16} />
       </button>
     </div>
@@ -27,5 +27,8 @@ export interface SplitButtonProps {
   children?: React.ReactNode;
   onAction?: () => void;
   onToggle?: () => void;
+  /** Whether the menu the chevron opens is showing. */
+  expanded?: boolean;
+  toggleLabel?: string;
   style?: React.CSSProperties;
 }

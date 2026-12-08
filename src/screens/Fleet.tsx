@@ -5,17 +5,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '../router';
 import {
   ActivityFeed, Badge, Button, Card, DataTable, DonutChart, DropdownMenu, EmptyState, Icon, LegendList,
-  PageHeader, SearchField, SkeletonRow, StatCard, useConfirm,
-} from '../ds';
+  PageHeader, SearchField, SkeletonRow, StatCard, useConfirm, NotAvailable, orNA } from '../ds';
 import { useGetFleetEligibilityQuery, useGetFleetQuery, useGetFleetSummaryQuery, useUpdateFleetVehicleMutation } from '../store/features/fleet/fleetApi';
 import { blockedMessage } from '../components/MaintenanceCompliance';
 import { fleetSummaryView } from '../store/features/fleet/fleetContracts';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { fleetDetailHref } from '../domain/fleetLinks';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { MaintenanceModal } from '../components/MaintenanceModal';
 import { syncTopBarSearch } from '../pageSearch';
 import { VEHICLE_CLASSES, vehicleStatusTone } from '../domain/vehicles';
+import { LoadError } from '../components/LoadError';
 
 const VEHICLE_TABS = ['All Vehicles', 'Trucks', 'Trailers', 'Others'];
 
@@ -32,7 +32,7 @@ export function Fleet() {
   const trucks = fleet ?? [];
   const { currentData: summaryData, error: summaryError } = useGetFleetSummaryQuery(undefined, { refetchOnMountOrArgChange: true });
   const summary = summaryError ? fleetSummaryView(null) : summaryData ?? fleetSummaryView(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const [updateVehicle, { isLoading: updating }] = useUpdateFleetVehicleMutation();
   const mutating = useRef(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -90,10 +90,10 @@ export function Fleet() {
         actions={<Button icon="plus" onClick={() => navigate('/fleet/new')}>Add Vehicle</Button>}
       />
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 16 }}>
-        <StatCard icon="truck" label="Total Vehicles" value={summary.total ?? (fleet ? trucks.length : '—')} />
-        <StatCard icon="circle-check" tint="green" label="Active" value={summary.active ?? '—'} />
-        <StatCard icon="wrench" tint="amber" label="In Maintenance" value={summary.maintenance ?? '—'} />
-        <StatCard icon="circle-off" tint="red" label="Inactive" value={summary.inactive ?? '—'} />
+        <StatCard loading={isLoading} icon="truck" label="Total Vehicles" value={summary.total ?? (fleet ? trucks.length : '—')} />
+        <StatCard loading={isLoading} icon="circle-check" tint="green" label="Active" value={summary.active} />
+        <StatCard loading={isLoading} icon="wrench" tint="amber" label="In Maintenance" value={summary.maintenance} />
+        <StatCard loading={isLoading} icon="circle-off" tint="red" label="Inactive" value={summary.inactive} />
       </section>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 300px', gap: 'var(--tk-grid-gap)', alignItems: 'start' }}>
@@ -113,7 +113,7 @@ export function Fleet() {
           <div style={{ padding: 14, borderBottom: '1px solid var(--tk-line)' }}>
             <SearchField placeholder="Search vehicles..." value={query} onChange={(e) => { setQuery(e.target.value); syncTopBarSearch(e.target.value); }} />
           </div>
-          {isLoading ? <SkeletonRow columns={6} /> : error ? <EmptyState icon="truck" title={getApiErrorMessage(error)} /> : filtered.length === 0 ? (
+          {isLoading ? <SkeletonRow columns={6} /> : error ? <LoadError icon="truck" what="vehicles" error={error} /> : filtered.length === 0 ? (
             <EmptyState icon="truck" title="No vehicles found" description="Try a different tab or search term." />
           ) : (
             <DataTable
@@ -148,10 +148,10 @@ export function Fleet() {
                 {
                   key: 'actions', header: 'Actions', width: 56, render: (t) => (
                     <span style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-                      <Button size="sm" variant="outline" icon="ellipsis" disabled={updating} onClick={() => setRowMenu(rowMenu === t.id ? null : t.id)} />
+                      <Button size="sm" variant="outline" icon="ellipsis" aria-label={`Actions for ${t.plate}`} aria-haspopup="menu" aria-expanded={rowMenu === t.id} disabled={updating} onClick={() => setRowMenu(rowMenu === t.id ? null : t.id)} />
                       {rowMenu === t.id && (
-                        <span style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 20 }}>
-                          <DropdownMenu width={200} items={[
+                        <span style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 'var(--tk-z-dropdown)' }}>
+                          <DropdownMenu width={200} label={`Actions for ${t.plate}`} onClose={() => setRowMenu(null)} items={[
                             { label: 'View Details', icon: 'eye', onClick: () => { setRowMenu(null); navigate(fleetDetailHref(t.id)); } },
                             { label: 'View Documents', icon: 'file-text', onClick: () => { setRowMenu(null); navigate(fleetDetailHref(t.id, 'documents')); } },
                             { label: 'Request Maintenance', icon: 'wrench', onClick: () => { setRowMenu(null); setMaintenanceTruck(t); } },
@@ -193,7 +193,7 @@ export function Fleet() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 className="tk-title" style={{ margin: 0 }}>Recent Activity</h3>
             </div>
-            {recentActivity.length ? <ActivityFeed items={recentActivity} /> : <span className="tk-meta">—</span>}
+            {isLoading ? <SkeletonRow variant="list" rows={3} /> : error ? <NotAvailable /> : recentActivity.length ? <ActivityFeed items={recentActivity} /> : <span className="tk-meta">No recent activity yet.</span>}
           </Card>
           <Card style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <Icon name="headphones" size={18} color="var(--tk-blue)" />
@@ -206,7 +206,6 @@ export function Fleet() {
         </div>
       </div>
       {confirmDialog}
-      <Toast message={toast} />
       <MaintenanceModal key={maintenanceTruck?.id ?? 'closed'} open={!!maintenanceTruck} onClose={() => setMaintenanceTruck(null)} truckId={maintenanceTruck?.id} />
     </div>
   );

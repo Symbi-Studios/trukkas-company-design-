@@ -2,7 +2,7 @@
   min-height: 100dvh;
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
-  background: linear-gradient(145deg, var(--tk-surface-page), var(--tk-surface-cool));
+  background: var(--tk-surface-page);
 }
 
 /* ---- Left rail ------------------------------------------------------------- */

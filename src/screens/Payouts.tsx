@@ -5,8 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link, useNavigate } from '../router';
 import {
-  Badge, Banner, Button, Card, DataTable, EmptyState, IconButton, PageHeader, SearchField, SkeletonRow, StatCard,
-} from '../ds';
+  Badge, Banner, Button, Card, DataTable, EmptyState, IconButton, PageHeader, SearchField, SkeletonRow, StatCard, NotAvailable } from '../ds';
 import { syncTopBarSearch } from '../pageSearch';
 import { payoutStatusTone } from '../domain/payouts';
 import { payoutAmountLabel as formatNaira } from '../store/features/payouts/payoutContracts';
@@ -14,11 +13,12 @@ import { useGetPayoutRecordsQuery } from '../store/features/payouts/payoutsApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { payoutDetailHref } from '../domain/payoutLinks';
 import { PayoutReceiptModal } from '../components/PayoutReceiptModal';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { WalletWithdrawModal, useWalletWithdrawalAttempt } from '../components/WalletWithdrawModal';
 import { useGetCompanyWalletQuery } from '../store/features/wallet/walletApi';
 import { useGetOnboardingBankQuery } from '../store/features/auth/onboardingApi';
 import { useGetMyProfileAccessQuery } from '../store/features/profile/profileApi';
+import { LoadError } from '../components/LoadError';
 
 const EMPTY_ROWS = [];
 export function Payouts() {
@@ -34,7 +34,7 @@ export function Payouts() {
   const { currentData: wallet, error: walletError } = useGetCompanyWalletQuery(undefined, { skip: !requestOpen, refetchOnMountOrArgChange: true });
   const { currentData: bank, error: bankError } = useGetOnboardingBankQuery(undefined, { skip: !requestOpen, refetchOnMountOrArgChange: true });
   const [receiptId, setReceiptId] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
 
   useEffect(() => {
     const onSearch = (event) => setQuery(event.detail || '');
@@ -53,14 +53,14 @@ export function Payouts() {
     <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
       <PageHeader
         title="Payouts"
-        description={error ? getApiErrorMessage(error) : 'Track job payments and wallet withdrawals, and download payout receipts.'}
+        description={'Track job payments and wallet withdrawals, and download payout receipts.'}
         actions={<Button icon="banknote" disabled={!canWithdraw || !!error || (!data?.canRequest && !withdrawalAttempt.current)} onClick={() => setRequestOpen(true)}>Withdraw to Bank</Button>}
       />
       <section className="tk-money-stats">
-        <StatCard icon="hand-coins" tint="teal" label="Available to Withdraw" value={formatNaira(eligibleNet)} caption="Available wallet balance" />
-        <StatCard icon="banknote" label="Total Paid Out" value={formatNaira(summary.paid)} />
-        <StatCard icon="hourglass" tint="amber" label="In Progress" value={formatNaira(summary.processing)} caption="Requested or processing" />
-        <StatCard icon="circle-x" tint="red" label="Failed" value={formatNaira(summary.failed)} />
+        <StatCard loading={isLoading} icon="hand-coins" tint="teal" label="Available to Withdraw" value={formatNaira(eligibleNet)} caption="Available wallet balance" />
+        <StatCard loading={isLoading} icon="banknote" label="Total Paid Out" value={formatNaira(summary.paid)} />
+        <StatCard loading={isLoading} icon="hourglass" tint="amber" label="In Progress" value={formatNaira(summary.processing)} caption="Requested or processing" />
+        <StatCard loading={isLoading} icon="circle-x" tint="red" label="Failed" value={formatNaira(summary.failed)} />
       </section>
       {eligible.length > 0 && (
         <Banner tone="info" title={`${formatNaira(eligibleNet)} ready to be paid out`} action={<Button size="sm" onClick={() => setRequestOpen(true)}>Withdraw to Bank</Button>}>
@@ -71,7 +71,7 @@ export function Payouts() {
         <div style={{ padding: 14, borderBottom: '1px solid var(--tk-line)' }}>
           <SearchField placeholder="Search payouts, trips, jobs, references..." value={query} onChange={(e) => { setQuery(e.target.value); syncTopBarSearch(e.target.value); }} />
         </div>
-        {isLoading ? <SkeletonRow columns={8} /> : error ? <EmptyState icon="banknote" title={getApiErrorMessage(error)} /> : filtered.length === 0 ? (
+        {isLoading ? <SkeletonRow columns={8} /> : error ? <LoadError icon="banknote" what="payouts" error={error} /> : filtered.length === 0 ? (
           <EmptyState icon="banknote" title="No payouts yet" />
         ) : (
           <DataTable
@@ -80,7 +80,7 @@ export function Payouts() {
             onRowClick={(p) => navigate(payoutDetailHref(p.id))}
             columns={[
               { key: 'id', header: 'Payout ID', render: (p) => <span style={{ display: 'grid' }}><Link to={payoutDetailHref(p.id)} onClick={(e) => e.stopPropagation()}>{p.id}</Link><span className="tk-meta">{p.reference}</span></span> },
-              { key: 'trips', header: 'Trips', render: (p) => <span style={{ display: 'grid' }}><span>{p.tripCount === null ? '—' : p.items.length === 1 ? p.items[0].tripId : `${p.items.length} trips`}</span><span className="tk-meta">{[...new Set(p.items.map((i) => i.jobId))].join(', ') || '—'}</span></span> },
+              { key: 'trips', header: 'Trips', render: (p) => <span style={{ display: 'grid' }}><span>{p.tripCount === null ? <NotAvailable /> : p.items.length === 1 ? p.items[0].tripId : `${p.items.length} trips`}</span><span className="tk-meta">{[...new Set(p.items.map((i) => i.jobId))].join(', ') || <NotAvailable />}</span></span> },
               { key: 'amount', header: 'Net Amount', align: 'right', render: (p) => <span style={{ display: 'grid' }}><strong>{formatNaira(p.amount)}</strong><span className="tk-meta">of {formatNaira(p.gross)}</span></span> },
               { key: 'method', header: 'Paid To', render: (p) => p.paidTo },
               { key: 'status', header: 'Status', render: (p) => <Badge tone={payoutStatusTone(p.status)} dot>{p.status}</Badge> },
@@ -95,7 +95,6 @@ export function Payouts() {
         onDone={(result) => { setRequestOpen(false); showToast(`${result.reference}: withdrawal request submitted. Awaiting approval.`); }}
         available={walletError ? null : wallet?.available} bank={bankError ? undefined : bank} attempt={withdrawalAttempt} companyId={company?.id} />}
       {receiptId && <PayoutReceiptModal key={receiptId} id={receiptId} onClose={() => setReceiptId(null)} />}
-      <Toast message={toast} />
     </div>
   );
 }

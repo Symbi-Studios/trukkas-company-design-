@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, Badge, Button, Modal, SearchField, Select, SkeletonRow } from '../ds';
+import { Avatar, Badge, Button, Modal, SearchField, Select, SkeletonRow, NotAvailable } from '../ds';
 import { useSearchCompanyDriversQuery, useInviteCompanyDriverMutation, useRemoveCompanyDriverMutation } from '../store/features/drivers/driversApi';
 import { useGetFleetQuery } from '../store/features/fleet/fleetApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -71,7 +71,7 @@ export function InviteExistingDriverModal({ open, onClose, onDone }) {
               : <PickList selected={selected} onSelect={setSelected} empty="No verified, unlinked drivers found." items={drivers.map((row) => ({
                 id: row.id, title: row.name, subtitle: row.phone + ' · ' + row.email + ' · ' + row.licenseClass,
                 media: <Avatar name={row.name} src={row.photo || undefined} size={36} />,
-                badge: <Badge tone={row.verified === true ? 'success' : 'neutral'}>{row.verified === true ? 'Verified' : '—'}</Badge>,
+                badge: row.verified === true ? <Badge tone="success">Verified</Badge> : <NotAvailable label="Not verified" />,
                 blocked: row.verified !== true ? 'Verification has not been confirmed.' : null,
               }))} />}
         {ready && !searchError && results && results.totalPages > 1 && (

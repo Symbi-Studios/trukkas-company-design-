@@ -75,9 +75,9 @@
   background: var(--tk-blue-soft);
 }
 .current .stepDot {
-  border-color: var(--tk-blue);
-  background: var(--tk-blue);
-  color: #fff;
+  border-color: var(--tk-blue-solid);
+  background: var(--tk-blue-solid);
+  color: var(--tk-on-solid);
 }
 .current strong {
   color: var(--tk-blue);

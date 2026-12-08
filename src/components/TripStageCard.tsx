@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, Card, Icon, Modal, Select } from '../ds';
+import { Badge, Button, Card, Icon, Modal, Select, NotAvailable } from '../ds';
 import { useGetJobDispatchOptionsQuery, useReassignJobDriverMutation } from '../store/features/jobs/jobsApi';
 import { TRIP_PHASES } from '../store/features/trips/tripContracts';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -89,7 +89,7 @@ export function TripStageCard({ trip, onDispatch, onReassign }) {
                 {money(stage.money.released)} released · {money(stage.money.held)} {stage.key === 'DISPUTED' ? 'frozen' : 'held'}
               </span>
             </>
-          ) : <span className="tk-meta">—</span>}
+          ) : <NotAvailable />}
         </div>
       </div>
     </Card>

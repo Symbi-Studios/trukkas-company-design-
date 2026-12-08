@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Badge, Button, EmptyState, LabelValue, SkeletonRow, TextField } from '../ds';
+import { Badge, Button, EmptyState, LabelValue, SkeletonRow, TextField, orNA, NotAvailable } from '../ds';
 import type { BadgeTone } from '../ds/components/core/Badge';
 import type { RootState } from '../store/store';
 import { useGetDirectorVerificationQuery, useSubmitDirectorVerificationMutation } from '../store/features/auth/onboardingApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import styles from '../screens/settings/Settings.module.css';
+import { LoadError } from './LoadError';
 
 const statusLabel = (status: string | null | undefined) => ({
   NOT_STARTED: 'Not submitted', PENDING_REVIEW: 'Pending review', VERIFIED: 'Verified', REJECTED: 'Rejected',
@@ -16,7 +17,7 @@ const statusTone = (status: string | null | undefined): BadgeTone => ({ NOT_STAR
 const canSubmit = (status: string | null | undefined) => status === 'NOT_STARTED' || status === 'REJECTED';
 const displayId = (record: { masked?: string | null; status?: string | null } | null | undefined) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-    <span>{record?.masked ?? '—'}</span><Badge tone={statusTone(record?.status)}>{statusLabel(record?.status)}</Badge>
+    <span>{orNA(record?.masked)}</span><Badge tone={statusTone(record?.status)}>{statusLabel(record?.status)}</Badge>
   </span>
 );
 
@@ -51,7 +52,7 @@ export function DirectorVerificationFields({ showDirector = true }) {
   }
 
   if (isLoading) return <SkeletonRow variant="detail" />;
-  if (error) return <EmptyState icon="shield-check" title={getApiErrorMessage(error)} />;
+  if (error) return <LoadError icon="shield-check" what="director verification" error={error} />;
 
   return (
     <div style={{ display: 'grid', gap: 12 }}>
@@ -77,7 +78,7 @@ export function DirectorVerificationFields({ showDirector = true }) {
           </Button>
         </form>
       )}
-      {!ninReady && !bvnReady && <span className="tk-meta">{verification?.reviewMode === 'MANUAL' ? 'Submitted director numbers are encrypted. Trukkas reviews them manually; only masked values appear here.' : '—'}</span>}
+      {!ninReady && !bvnReady && <span className="tk-meta">{verification?.reviewMode === 'MANUAL' ? 'Submitted director numbers are encrypted. Trukkas reviews them manually; only masked values appear here.' : <NotAvailable />}</span>}
     </div>
   );
 }

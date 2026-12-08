@@ -38,7 +38,11 @@ export function TextField({ label, required, hint, error, icon, suffix, disabled
           <button type="button" disabled={disabled} aria-label={revealed ? 'Hide password' : 'Show password'} aria-pressed={revealed}
             onClick={(event) => { event.preventDefault(); setRevealed((value) => !value); }}
             style={{ display: 'grid', placeItems: 'center', width: 28, height: 28, margin: '0 -6px 0 0', padding: 0, border: 0, borderRadius: 'var(--tk-r-sm)', background: 'transparent', color: 'var(--tk-ink-400)', cursor: disabled ? 'default' : 'pointer' }}>
-            <Icon name={revealed ? 'eye-off' : 'eye'} size={16} />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {revealed && <path d="M3 3l18 18" />}
+            </svg>
           </button>
         )}
         {suffix}

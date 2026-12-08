@@ -18,6 +18,8 @@ export const NAV = [
     items: [
       { id: 'earnings-wallet', icon: 'wallet', label: 'Earnings & Wallet' },
       { id: 'payouts', icon: 'banknote', label: 'Payouts' },
+      { id: 'transactions', icon: 'arrow-left-right', label: 'Transactions' },
+      { id: 'analytics', icon: 'chart-column', label: 'Reports & Analytics' },
     ],
   },
   {
@@ -53,6 +55,7 @@ export const SEARCH_PLACEHOLDER = {
   documents: 'Search documents by truck, type, or driver...',
   'earnings-wallet': 'Search transactions, references...',
   payouts: 'Search payouts, trips, references...',
+  transactions: 'Search transactions by reference or description...',
   'ratings-reviews': 'Search reviews by job, driver, forwarder...',
   notifications: 'Search notifications...',
   support: 'Search support tickets and help guides...',

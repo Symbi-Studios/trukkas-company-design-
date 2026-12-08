@@ -19,6 +19,8 @@ export { SplitButton } from './ds/components/core/SplitButton';
 export { Tag } from './ds/components/core/Tag';
 
 export { BarChart } from './ds/components/data/BarChart';
+export { BreakdownBar } from './ds/components/data/BreakdownBar';
+export type { BreakdownItem } from './ds/components/data/BreakdownBar';
 export { DataTable } from './ds/components/data/DataTable';
 export { DataBoard } from './ds/components/data/DataBoard';
 export type { BoardCard, BoardField, BoardLane, DataBoardProps } from './ds/components/data/DataBoard';
@@ -28,7 +30,11 @@ export { SideDrawer, DrawerSection, DrawerFacts } from './ds/components/patterns
 export { RouteStack } from './ds/components/patterns/RouteStack';
 export { DonutChart } from './ds/components/data/DonutChart';
 export { LegendList } from './ds/components/data/LegendList';
+export { Leaderboard } from './ds/components/data/Leaderboard';
+export type { LeaderboardRow } from './ds/components/data/Leaderboard';
 export { LineChart } from './ds/components/data/LineChart';
+export { MetricStrip } from './ds/components/data/MetricStrip';
+export type { MetricStripItem } from './ds/components/data/MetricStrip';
 export { Pagination } from './ds/components/data/Pagination';
 export { ProgressBar } from './ds/components/data/ProgressBar';
 export { RankBarList } from './ds/components/data/RankBarList';
@@ -36,6 +42,8 @@ export { Sparkline } from './ds/components/data/Sparkline';
 export { StatCard } from './ds/components/data/StatCard';
 export { ShortMoney, shortMoneyValue } from './ds/components/data/ShortMoney';
 export { TableToolbar } from './ds/components/data/TableToolbar';
+export { TrendChart } from './ds/components/data/TrendChart';
+export type { TrendSeries } from './ds/components/data/TrendChart';
 
 export { Banner } from './ds/components/feedback/Banner';
 export { AlertSlotContext, InlineAlerts } from './ds/components/feedback/AlertSlot';

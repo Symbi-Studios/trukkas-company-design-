@@ -84,7 +84,10 @@ export function EarningsWallet() {
         {!jobsLoading && !jobsError && q && visibleJobRows.length === 0 && <p className="tk-meta" style={{ margin: 0, padding: 16 }}>No jobs match your search.</p>}
       </Card>
       <Card pad="none">
-        <h3 className="tk-title" style={{ margin: 0, padding: '16px 16px 0' }}>Transaction History</h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '16px 16px 0' }}>
+          <h3 className="tk-title" style={{ margin: 0 }}>Transaction History</h3>
+          <Button variant="ghost" size="sm" iconRight="arrow-right" onClick={() => navigate('/transactions')}>View all</Button>
+        </div>
         {transactionsLoading ? <SkeletonRow columns={7} /> : transactionsError ? <LoadError icon="wallet" what="transactions" error={transactionsError} /> : <DataTable
           rows={visibleTransactions}
           rowKey={(t) => t.id}

@@ -10,6 +10,8 @@ import { Maintenance } from './screens/Maintenance';
 import { Documents } from './screens/Documents';
 import { EarningsWallet } from './screens/EarningsWallet';
 import { Payouts } from './screens/Payouts';
+import { Transactions } from './screens/Transactions';
+import { ReportsAnalytics } from './screens/ReportsAnalytics';
 import { RatingsReviews } from './screens/RatingsReviews';
 import { NotificationCenter } from './screens/NotificationCenter';
 import { Support } from './screens/Support';
@@ -30,6 +32,8 @@ const screens = {
   documents: Documents,
   'earnings-wallet': EarningsWallet,
   payouts: Payouts,
+  transactions: Transactions,
+  analytics: ReportsAnalytics,
   'ratings-reviews': RatingsReviews,
   notifications: NotificationCenter,
   support: Support,

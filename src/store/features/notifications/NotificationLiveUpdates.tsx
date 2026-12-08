@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { io } from 'socket.io-client';
 import { getSocketTicketAction } from '../../../lib/realtime/actions';
+import { baseApi } from '../../api/baseApi';
 import { jobsApi } from '../jobs/jobsApi';
 import { notificationsApi } from './notificationsApi';
 import type { AppDispatch, AppStore, RootState } from '../../store';
@@ -95,6 +96,14 @@ export function NotificationLiveUpdates() {
       if (!accepted || !current() || typeof message?.notification?.id !== 'string'
         || !message.notification.id.trim() || !Number.isSafeInteger(message.unreadCount) || message.unreadCount < 0) return;
       refresh();
+    });
+    // A wallet transaction was created or changed status; the balance is already committed.
+    socket.on('wallet.transaction_updated', (message) => {
+      if (!accepted || !current() || typeof message?.transactionId !== 'string') return;
+      dispatch(baseApi.util.invalidateTags([
+        'CompanyWallet', 'CompanyWalletTransactions', 'CompanyAnalytics', 'CompanyPayouts',
+        { type: 'CompanyWalletTransaction', id: message.transactionId },
+      ] as never));
     });
     for (const event of JOB_EVENTS) {
       socket.on(event, () => {

@@ -30,6 +30,8 @@ export { StatCard } from './ds/components/data/StatCard';
 export { TableToolbar } from './ds/components/data/TableToolbar';
 
 export { Banner } from './ds/components/feedback/Banner';
+export { ConfirmDialog, useConfirm } from './ds/components/feedback/ConfirmDialog';
+export type { ConfirmOptions } from './ds/components/feedback/ConfirmDialog';
 export { CountBadge } from './ds/components/feedback/CountBadge';
 export { DropdownMenu } from './ds/components/feedback/DropdownMenu';
 export { EmptyState } from './ds/components/feedback/EmptyState';

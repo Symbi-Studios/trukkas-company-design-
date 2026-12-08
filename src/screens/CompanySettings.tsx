@@ -49,7 +49,7 @@ function ProfileSection({ company, canEdit, onToast, loading = false }) {
     const changes = Object.fromEntries(Object.entries(draft).filter(([key, value]) => value !== company[key]));
     if (!Object.keys(changes).length) { setDraft(null); return; }
     try { await updateCompany(changes).unwrap(); setDraft(null); onToast('Company profile saved.'); }
-    catch (error) { onToast(getApiErrorMessage(error)); }
+    catch (error) { onToast(getApiErrorMessage(error), 'error'); }
   }
   return (
     <>
@@ -86,7 +86,7 @@ function NotificationsSection({ onToast, canEdit }) {
   async function save() {
     if (!draft || saving || !canEdit || error || isLoading) return;
     try { await update(draft).unwrap(); setDraft(null); onToast('Notification preferences saved.'); }
-    catch (requestError) { onToast(getApiErrorMessage(requestError)); }
+    catch (requestError) { onToast(getApiErrorMessage(requestError), 'error'); }
   }
   return (
     <SectionCard title="Notifications" description="Choose what we email you about.">

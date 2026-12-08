@@ -10,7 +10,7 @@ import {
 import { useGetCompanyDriverQuery, useGetDriverReviewsQuery, useGetDriverTripsQuery, useSetCompanyDriverAvailabilityMutation, useSetCompanyDriverStatusMutation } from '../store/features/drivers/driversApi';
 import { useGetFleetQuery } from '../store/features/fleet/fleetApi';
 import { useGetDriverDocumentLibraryQuery, useUploadDriverComplianceDocumentMutation } from '../store/features/documents/documentsApi';
-import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
+import { getApiErrorMessage, isNotFoundError } from '../store/api/getApiErrorMessage';
 import { formatNaira } from '../mock/format';
 import { jobTitle } from '../domain/jobs';
 import { tripHealth, tripHealthTone } from '../domain/trips';
@@ -25,6 +25,7 @@ import { FleetRemoveDriverModal } from '../components/FleetAssignModals';
 import { RemoveCompanyDriverModal } from '../components/DriverInvitationModals';
 import { ComplianceChecklist, UploadDocumentModal } from '../components/DocumentCompliance';
 import { Toast, useToast } from '../components/Toast';
+import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import styles from './DriverDetail.module.css';
 
 const TABS = [
@@ -47,11 +48,11 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
   const { driverId: routeDriverId } = useParams();
   const driverId = queryDriverId ?? routeDriverId;
   const navigate = useNavigate();
-  const { currentData: driver, error: driverError, isLoading: driverLoading } = useGetCompanyDriverQuery(driverId, { skip: !driverId, refetchOnMountOrArgChange: true });
+  const { currentData: driver, error: driverError, isLoading: driverLoading, isFetching: driverFetching, refetch: refetchDriver } = useGetCompanyDriverQuery(driverId, { skip: !driverId, refetchOnMountOrArgChange: true });
   const { currentData: trucks, error: truckError, isLoading: truckLoading } = useGetFleetQuery(undefined, { skip: !driver, refetchOnMountOrArgChange: true });
   const { currentData: trips, error: tripsError, isLoading: tripsLoading } = useGetDriverTripsQuery(driverId, { skip: !driver, refetchOnMountOrArgChange: true });
   const { currentData: feedback, error: reviewsError, isLoading: reviewsLoading } = useGetDriverReviewsQuery(driverId, { skip: !driver, refetchOnMountOrArgChange: true });
-  const { currentData: documentLibrary, error: documentsError, isLoading: documentsLoading } = useGetDriverDocumentLibraryQuery(driverId, { skip: !driver || !!driverError, refetchOnMountOrArgChange: true });
+  const { currentData: documentLibrary, error: documentsError, isLoading: documentsLoading } = useGetDriverDocumentLibraryQuery(driverId, { skip: !driver, refetchOnMountOrArgChange: true });
   const [uploadDocument] = useUploadDriverComplianceDocumentMutation();
   const [setAvailability, { isLoading: changingAvailability }] = useSetCompanyDriverAvailabilityMutation();
   const [setAccountStatus, { isLoading: settingStatus }] = useSetCompanyDriverStatusMutation();
@@ -68,8 +69,9 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
   const reviews = !reviewsError ? feedback?.reviews ?? [] : [];
   const docs = !documentsError ? documentLibrary?.documents ?? [] : [];
 
-  if (driverLoading) return <SkeletonRow variant="detail" />;
-  if (driverError) return <EmptyState icon="user" title={getApiErrorMessage(driverError)} action={<Button variant="outline" onClick={() => navigate('/drivers')}>Back to Drivers</Button>} />;
+  if (driverLoading || (driverFetching && !driver)) return <SkeletonRow variant="detail" />;
+  // A failed refresh keeps the last loaded driver (banner below); only a 404 means not found.
+  if (!driver && driverError && !isNotFoundError(driverError)) return <EmptyState icon="user" title={getApiErrorMessage(driverError)} action={<Button variant="outline" icon="refresh-cw" onClick={() => refetchDriver()}>Try Again</Button>} />;
 
   if (!driver) {
     return (
@@ -100,7 +102,7 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
     if (changingDuty.current || changingAvailability) return;
     changingDuty.current = true;
     try { await setAvailability({ id: driver.id, availability }).unwrap(); showToast(availability === 'AVAILABLE' ? 'Driver marked available.' : 'Driver marked off duty.'); }
-    catch (error) { showToast(getApiErrorMessage(error)); }
+    catch (error) { showToast(getApiErrorMessage(error), 'error'); }
     finally { changingDuty.current = false; }
   }
 
@@ -121,6 +123,7 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
         description={/* `${driver.id} · ` */ `Joined ${driver.joined}`}
         actions={<Button variant="outline" icon="arrow-left" onClick={() => navigate('/drivers')}>Back to Drivers</Button>}
       />
+      <RefreshFailedBanner error={driverError} retrying={driverFetching} onRetry={() => refetchDriver()} />
       <EntityHeaderCard
         name={driver.name}
         avatar={<Avatar name={driver.name} src={driver.photo || undefined} size={64} />}
@@ -249,7 +252,7 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
               title="Driver Documents" description="Required to dispatch this driver on trips. Trip paperwork lives on each trip."
               requirements={DRIVER_REQUIREMENTS} docs={docs}
               compliance={documentLibrary} unavailable={!documentLibrary} unavailableTypes={documentLibrary?.unavailableTypes ?? []}
-              onUpload={(req) => setUploadType(req.type)} onOpen={(doc) => doc.url ? window.open(doc.url, '_blank', 'noopener,noreferrer') : showToast('This document is unavailable to open right now.')}
+              onUpload={(req) => setUploadType(req.type)} onOpen={(doc) => doc.url ? window.open(doc.url, '_blank', 'noopener,noreferrer') : showToast('This document is unavailable to open right now.', 'error')}
               style={{ boxShadow: 'none', border: 0 }}
             />
           )}
@@ -264,7 +267,7 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
           <Button variant={statusConfirm === 'SUSPENDED' ? 'danger' : 'primary'} disabled={settingStatus} onClick={async () => {
             const next = statusConfirm;
             try { await setAccountStatus({ id: driver.id, status: next }).unwrap(); showToast(next === 'SUSPENDED' ? `${driver.name} is suspended.` : `${driver.name} is active again.`); }
-            catch (err) { showToast(getApiErrorMessage(err)); }
+            catch (err) { showToast(getApiErrorMessage(err), 'error'); }
             finally { setStatusConfirm(null); }
           }}>{settingStatus ? 'Saving…' : statusConfirm === 'SUSPENDED' ? 'Suspend Driver' : 'Reactivate'}</Button></>}>
         <p className="tk-meta" style={{ margin: 0 }}>{statusConfirm === 'SUSPENDED' ? 'They stay in your company but can’t be dispatched until you reactivate them.' : 'They can be dispatched again.'}</p>

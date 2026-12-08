@@ -7,7 +7,7 @@ export const number = (value) => typeof value === 'number' && Number.isFinite(va
 const decimal = (value) => number(value) ?? (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value) && Number.isFinite(Number(value)) ? Number(value) : null);
 const bool = (value) => typeof value === 'boolean' ? value : null;
 const types = { PORT_TO_DESTINATION: 'Port-to-Destination', PORT_TO_PORT: 'Port-to-Port', BULK_BREAK: 'Break-bulk', EXPORT: 'Export' };
-const statuses = { DOCUMENTS_VALIDATED: 'Pending', COMPLETED: 'Completed', CANCELLED: 'Cancelled', DISPUTED: 'Disputed', DRIVER_ASSIGNED: 'In Progress', DRIVER_EN_ROUTE: 'In Progress', DRIVER_ARRIVED: 'In Progress', PICKUP_COMPLETED: 'In Progress', IN_TRANSIT: 'In Progress', CARGO_ARRIVED: 'In Progress', DEMURRAGE_IN_PROGRESS: 'In Progress', OFFLOADING: 'In Progress', OFFLOAD_COMPLETED: 'In Progress', CONTAINER_RETURNED: 'In Progress' };
+const statuses = { DOCUMENTS_VALIDATED: 'Pending', COMPLETED: 'Completed', CANCELLED: 'Cancelled', DISPUTED: 'Disputed', AWAITING_ASSIGNMENT: 'In Progress', DRIVER_ASSIGNED: 'In Progress', DRIVER_EN_ROUTE: 'In Progress', DRIVER_ARRIVED: 'In Progress', PICKUP_COMPLETED: 'In Progress', IN_TRANSIT: 'In Progress', CARGO_ARRIVED: 'In Progress', DEMURRAGE_IN_PROGRESS: 'In Progress', OFFLOADING: 'In Progress', OFFLOAD_COMPLETED: 'In Progress', CONTAINER_RETURNED: 'In Progress' };
 const label = (value, labels) => typeof value === 'string' && Object.hasOwn(labels, value) ? labels[value] : '—';
 const instant = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value) : null;
 export function dateLabel(value) {
@@ -189,8 +189,25 @@ export function jobView(value, context = 'detail', bid = null) {
     estimatedDuration: durationLabel(job.estimatedDurationMinutes),
     cargoPhotos: Array.isArray(job.cargoPhotoUrls) ? job.cargoPhotoUrls.map(safeUrl).filter(Boolean) : safeUrl(job.cargoPhotoUrl) ? [safeUrl(job.cargoPhotoUrl)] : [],
   };
-  mapped.dispatch = { required: 1, dispatched: job.driver === null ? 0 : object(job.driver) ? 1 : null, completed: job.status === 'COMPLETED' ? 1 : ['In Progress', 'Cancelled'].includes(mapped.status) ? 0 : null, remaining: job.status === 'DRIVER_ASSIGNED' && job.driver === null ? 1 : object(job.driver) ? 0 : null };
-  mapped.canDispatch = job.status === 'DRIVER_ASSIGNED' && job.driver === null;
+  // A multi-truck award is covered load by load: each container / rack gets its own
+  // driver (PATCH /jobs/:id/containers|racks/:itemId/assignment), counted in itemAssignments.
+  // One driver on the job is not "all trucks dispatched" when it needs four.
+  const multiTruck = mapped.trucksRequired != null && mapped.trucksRequired > 1;
+  if (multiTruck) {
+    const total = mapped.loadTotal, assigned = mapped.loadAssigned;
+    const known = total !== null && assigned !== null && assigned <= total;
+    mapped.dispatch = {
+      required: known ? total : mapped.trucksRequired, dispatched: known ? assigned : null,
+      completed: job.status === 'COMPLETED' && known ? total : ['In Progress', 'Cancelled'].includes(mapped.status) ? 0 : null,
+      remaining: known ? total - assigned : null,
+    };
+    // POST /jobs/:id/assignment/dispatch is for single-truck jobs only.
+    mapped.canDispatch = false;
+  } else {
+    mapped.dispatch = { required: 1, dispatched: job.driver === null ? 0 : object(job.driver) ? 1 : null, completed: job.status === 'COMPLETED' ? 1 : ['In Progress', 'Cancelled'].includes(mapped.status) ? 0 : null, remaining: job.status === 'DRIVER_ASSIGNED' && job.driver === null ? 1 : object(job.driver) ? 0 : null };
+    mapped.canDispatch = job.status === 'DRIVER_ASSIGNED' && job.driver === null;
+  }
+  mapped.multiTruck = multiTruck;
   // A dispatched driver confirms in the driver app; until then the job stays DRIVER_ASSIGNED with a driver set.
   mapped.awaitingDriver = job.status === 'DRIVER_ASSIGNED' && !!object(job.driver);
   mapped.driverName = text(job.driver?.name) ?? ([text(job.driver?.firstName), text(job.driver?.lastName)].filter(Boolean).join(' ') || null);

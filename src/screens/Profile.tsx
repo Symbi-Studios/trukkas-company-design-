@@ -178,19 +178,19 @@ function ProfileContent() {
       await updateProfile(changed).unwrap();
       setDraft(null);
       showToast(message);
-    } catch (err) { showToast(getApiErrorMessage(err)); }
+    } catch (err) { showToast(getApiErrorMessage(err), 'error'); }
   }
 
   async function savePhoto(file) {
     if (busy) return;
     try { await uploadPhoto(file).unwrap(); showToast('Profile photo updated.'); }
-    catch (err) { showToast(getApiErrorMessage(err)); }
+    catch (err) { showToast(getApiErrorMessage(err), 'error'); }
   }
 
   async function deletePhoto() {
     if (busy) return;
     try { await removePhoto().unwrap(); showToast('Profile photo removed.'); }
-    catch (err) { showToast(getApiErrorMessage(err)); }
+    catch (err) { showToast(getApiErrorMessage(err), 'error'); }
   }
 
   if (isLoading) return (

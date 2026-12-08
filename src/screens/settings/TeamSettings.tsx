@@ -1,7 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { useEffect, useRef, useState } from 'react';
 import {
-  Avatar, Badge, Banner, Button, Checkbox, DataTable, DropdownMenu, Icon, IconButton, Modal, SectionCard, Select, SkeletonRow, Tag, TextField, Textarea,
+  Avatar, Badge, Banner, Button, Checkbox, DataTable, DropdownMenu, Icon, IconButton, Modal, SectionCard, Select, SkeletonRow, Tag, TextField, Textarea, useConfirm,
 } from '../../ds';
 import { useGetSettingsRolesQuery, useGetSettingsTeamQuery, useInviteSettingsMemberMutation, useUpdateSettingsMemberMutation, useRemoveSettingsMemberMutation, useResendSettingsInviteMutation, useSaveSettingsRoleMutation, useDeleteSettingsRoleMutation, settingsPermissionState, toggleSettingsPermission, settingsRoleNeedsApproval } from '../../store/features/settings/settingsTeamApi';
 import { useGetMyProfileAccessQuery } from '../../store/features/profile/profileApi';
@@ -83,6 +83,7 @@ export function TeamSettings({ onToast }) {
   const [menu, setMenu] = useState(null);
   const [pending, setPending] = useState(null);
   const [error, setError] = useState('');
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   async function createPin(values) {
     if (!canManage || security?.pin?.set !== false) throw new Error('Load your transaction PIN status before creating a PIN.');
@@ -158,7 +159,21 @@ export function TeamSettings({ onToast }) {
                           ? { label: 'Reactivate', icon: 'user-check', onClick: () => changeMember(m, { status: 'Active' }, `${m.name} reactivated.`, 'Reactivate') }
                           : { label: 'Suspend Access', icon: 'user-x', onClick: () => changeMember(m, { status: 'Suspended' }, `${m.name} suspended.`, 'Suspend Access') },
                         { divider: true },
-                        { label: 'Remove from Team', icon: 'trash-2', tone: 'danger', onClick: () => run(() => removeMember({ id: m.id, kind: m.kind }).unwrap(), `${m.name === '—' ? m.email : m.name} removed.`) },
+                        { label: 'Remove from Team', icon: 'trash-2', tone: 'danger', onClick: () => {
+                          setMenu(null);
+                          const who = m.name === '—' ? m.email : m.name;
+                          confirm({
+                            title: m.kind === 'invite' ? `Remove the invitation to ${m.email}?` : `Remove ${who} from the team?`,
+                            body: m.kind === 'invite' ? 'The invite link stops working. You can invite them again later.' : `${who} loses access to your company workspace straight away. You can invite them again later.`,
+                            confirmLabel: m.kind === 'invite' ? 'Remove Invitation' : 'Remove Member',
+                            onConfirm: async () => {
+                              if (!canManage) throw new Error('You do not have permission to manage the team.');
+                              try { await removeMember({ id: m.id, kind: m.kind }).unwrap(); }
+                              catch (err) { throw new Error(getApiErrorMessage(err)); }
+                              onToast(`${who} removed.`);
+                            },
+                          });
+                        } },
                       ]} />
                     </span>
                   )}
@@ -169,6 +184,7 @@ export function TeamSettings({ onToast }) {
           ]}
         />}
       </SectionCard>
+      {confirmDialog}
       <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} roles={roles} security={security} createPin={createPin} onDone={(m) => { setInviteOpen(false); onToast(`Invite sent to ${m.email}.`); }} />
       <PinPrompt
         open={!!pending} onClose={() => setPending(null)} confirmLabel={pending?.confirmLabel ?? 'Change Role'}
@@ -196,6 +212,7 @@ export function RolesSettings({ onToast }) {
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState('');
   const [pendingRole, setPendingRole] = useState(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const selected = roleById(roles, selectedId) || roles[0];
 
   useEffect(() => { if (selected) setDraft({ ...selected, permissions: [...(selected.permissions ?? [])] }); else setDraft(null); setError(''); }, [selected?.id, selected]);
@@ -265,7 +282,17 @@ export function RolesSettings({ onToast }) {
               {dirty && <Button variant="outline" onClick={() => setDraft({ ...selected, permissions: [...(selected.permissions ?? [])] })}>Discard</Button>}
               {!draft.system && (
                 <Button variant="danger" icon="trash-2" disabled={!canManage || busy} style={{ marginLeft: 'auto' }}
-                  onClick={async () => { try { await deleteRole(draft.id).unwrap(); setSelectedId(''); onToast('Role deleted.'); } catch (err) { setError(getApiErrorMessage(err)); } }}>
+                  onClick={() => confirm({
+                    title: `Delete the ${selected?.name ?? draft.name} role?`,
+                    body: selected?.memberCount > 0
+                      ? `${selected.memberCount} member${selected.memberCount === 1 ? '' : 's'} have this role. Deleting it can’t be undone.`
+                      : 'Deleting it can’t be undone.',
+                    confirmLabel: 'Delete Role',
+                    onConfirm: async () => {
+                      try { await deleteRole(draft.id).unwrap(); } catch (err) { throw new Error(getApiErrorMessage(err)); }
+                      setSelectedId(''); onToast('Role deleted.');
+                    },
+                  })}>
                   Delete Role
                 </Button>
               )}
@@ -274,6 +301,7 @@ export function RolesSettings({ onToast }) {
           <p className={styles.hint} style={{ marginTop: 12 }}>These permissions control what each person can see and do in Trukkas.</p>
         </div>
       </div>
+      {confirmDialog}
       <PinPrompt open={!!pendingRole} onClose={() => setPendingRole(null)} confirmLabel="Save Role" description={pendingRole?.name}
         securityState={security ?? null} createPin={createPin} onConfirm={(pin) => persistRole(pendingRole, pin)} />
     </SectionCard>

@@ -23,9 +23,12 @@ function companyQuery(api, baseQuery) {
     return identity() === company ? result : unavailable('Your company session changed. Reload Trips before continuing.');
   };
 }
-function loadedTrip(api, id, writing = false) {
+// The last loaded trip for this id. A background poll in flight, or one that
+// failed, doesn't block a write: the backend checks every move against the
+// trip's real state and the screen keeps showing the last good details.
+function loadedTrip(api, id, _writing = false) {
   const result = tripsApi.endpoints.getCompanyTrip.select(id)(api.getState());
-  return !result.isError && !(writing && result.status === 'pending') && result.data?.id === id ? result.data : null;
+  return result.data?.id === id ? result.data : null;
 }
 const tripTags = ['CompanyTrips', 'AuthOnboardingSecurity'];
 

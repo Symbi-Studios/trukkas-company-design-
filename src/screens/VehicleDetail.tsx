@@ -49,7 +49,7 @@ export function VehicleDetail() {
     if (updating.current) return false;
     updating.current = true;
     try { await update({ id: truck.id, ...fields }).unwrap(); return true; }
-    catch (err) { showToast(getApiErrorMessage(err)); return false; }
+    catch (err) { showToast(getApiErrorMessage(err), 'error'); return false; }
     finally { updating.current = false; }
   }
 

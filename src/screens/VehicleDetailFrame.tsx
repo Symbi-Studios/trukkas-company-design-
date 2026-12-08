@@ -3,13 +3,14 @@
 
 import { useRef, useState } from 'react';
 import { useNavigate } from '../router';
-import { Badge, Button, Card, DropdownMenu, EmptyState, Icon, LabelValue, PageHeader, SkeletonRow, Tabs } from '../ds';
+import { Badge, Button, Card, DropdownMenu, EmptyState, Icon, LabelValue, PageHeader, SkeletonRow, Tabs, useConfirm } from '../ds';
 import { vehicleStatusTone } from '../domain/vehicles';
 import { useFleetVehicle } from '../store/features/fleet/useFleetVehicle';
 import { useLazyExportFleetVehicleQuery, useUpdateFleetVehicleMutation } from '../store/features/fleet/fleetApi';
 import { fleetDetailHref } from '../domain/fleetLinks';
-import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
+import { getApiErrorMessage, isNotFoundError } from '../store/api/getApiErrorMessage';
 import { Toast, useToast } from '../components/Toast';
+import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import { EditFleetVehicleModal } from '../components/FleetVehicleModals';
 
 const TABS = [
@@ -25,19 +26,36 @@ const TABS = [
  *  section tabs (real navigation, not local state), and a main/rail grid. */
 export function VehicleDetailFrame({ tab, title, description, primaryAction, children, rail }: { tab: string; title: React.ReactNode; description?: React.ReactNode; primaryAction?: React.ReactNode; children?: React.ReactNode; rail?: React.ReactNode }) {
   const navigate = useNavigate();
-  const { truck, error, isLoading } = useFleetVehicle();
+  const { truck, error, isLoading, isFetching, refetch } = useFleetVehicle();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [moreOpen, setMoreOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [toast, showToast] = useToast();
   const [updateVehicle, { isLoading: updating }] = useUpdateFleetVehicleMutation();
   const [exportVehicle, { isFetching: exporting }] = useLazyExportFleetVehicleQuery();
   const mutating = useRef(false);
-  async function changeStatus() {
+  async function setStatus(status) {
     if (mutating.current) return;
-    mutating.current = true; setMoreOpen(false);
-    try { await updateVehicle({ id: truck.id, status: truck.status === 'Inactive' ? 'Active' : 'Inactive' }).unwrap(); }
-    catch (err) { showToast(getApiErrorMessage(err)); }
+    mutating.current = true;
+    try {
+      await updateVehicle({ id: truck.id, status }).unwrap();
+      showToast(status === 'Active' ? `${truck.plate} reactivated.` : `${truck.plate} deactivated.`);
+    } catch (err) { throw new Error(getApiErrorMessage(err)); }
     finally { mutating.current = false; }
+  }
+  function changeStatus() {
+    if (mutating.current) return;
+    setMoreOpen(false);
+    if (truck.status === 'Inactive') {
+      setStatus('Active').catch((err) => showToast(err.message, 'error'));
+      return;
+    }
+    confirm({
+      title: `Deactivate ${truck.plate}?`,
+      body: 'It won’t count as a free truck for bids or be available for new jobs until you reactivate it.',
+      confirmLabel: 'Deactivate Truck',
+      onConfirm: () => setStatus('Inactive'),
+    });
   }
   async function download() {
     if (mutating.current) return;
@@ -48,17 +66,18 @@ export function VehicleDetailFrame({ tab, title, description, primaryAction, chi
       const link = document.createElement('a');
       link.href = url; link.download = 'vehicle.csv'; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) { showToast(getApiErrorMessage(err)); }
+    } catch (err) { showToast(getApiErrorMessage(err), 'error'); }
     finally { mutating.current = false; }
   }
 
 
-  if (isLoading) return <SkeletonRow variant="detail" />;
+  if (isLoading || (isFetching && !truck)) return <SkeletonRow variant="detail" />;
   if (!truck) {
+    const notFound = !error || isNotFoundError(error);
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
-        <PageHeader title="Vehicle not found" />
-        {error && <EmptyState icon="truck" title={getApiErrorMessage(error)} />}
+        <PageHeader title={notFound ? 'Vehicle not found' : 'Couldn’t load this vehicle'} />
+        {error && !notFound && <EmptyState icon="truck" title={getApiErrorMessage(error)} action={<Button variant="outline" icon="refresh-cw" onClick={refetch}>Try Again</Button>} />}
         <Button variant="outline" onClick={() => navigate('/fleet')}>Back to Fleet</Button>
       </div>
     );
@@ -105,6 +124,8 @@ export function VehicleDetailFrame({ tab, title, description, primaryAction, chi
         }
       />
 
+      <RefreshFailedBanner error={error} retrying={isFetching} onRetry={refetch} />
+
       <Card style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
         {truck.photos?.[0]?.url ? (
           <img src={truck.photos[0].url} alt={`${truck.plate} ${truck.photos[0].label}`} style={{ width: 88, height: 64, objectFit: 'cover', borderRadius: 'var(--tk-r-lg)', flex: '0 0 auto' }} />
@@ -150,6 +171,7 @@ export function VehicleDetailFrame({ tab, title, description, primaryAction, chi
           </Card>
         </div>
       </div>
+      {confirmDialog}
       <Toast message={toast} />
       {editOpen && <EditFleetVehicleModal key={truck.id} truck={truck} onClose={() => setEditOpen(false)} />}
     </div>

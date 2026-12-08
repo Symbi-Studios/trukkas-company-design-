@@ -33,7 +33,7 @@ export function VehicleTripsHistory() {
       const link = document.createElement('a');
       link.href = url; link.download = 'vehicle-trips.csv'; document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) { showToast(getApiErrorMessage(err)); }
+    } catch (err) { showToast(getApiErrorMessage(err), 'error'); }
     finally { downloading.current = false; }
   }
 

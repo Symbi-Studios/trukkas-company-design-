@@ -115,8 +115,8 @@ export const supportApi = baseApi.enhanceEndpoints({ addTagTypes: ['SupportTicke
       async queryFn({ subject, category, body, priority, relatedType, relatedId, truckId, driverId, files = [] }, api, _options, baseQuery) {
         const blocked = signedIn(api); if (blocked) return blocked;
         if (!text(subject) || !text(body) || !categoryToWire(category)) return unavailable('Enter a subject and a message for support.');
-        const wirePriority = { Low: 'LOW', Medium: 'MEDIUM', High: 'HIGH' }[priority];
-        if (!wirePriority) return unavailable('The API supports Low, Medium or High priority. Choose one before sending.');
+        const wirePriority = { Low: 'LOW', Medium: 'MEDIUM', High: 'HIGH', Urgent: 'URGENT' }[priority];
+        if (!wirePriority) return unavailable('Choose a priority: Low, Medium, High or Urgent.');
         if (relatedType && !['JOB', 'TRIP'].includes(relatedType) || relatedType && !text(relatedId)) return unavailable('Choose a related job or trip with a confirmed API ID.');
         if (!Array.isArray(files) || files.some((entry) => !['image/jpeg', 'image/png', 'application/pdf'].includes(entry?.file?.type))) return unavailable('Attach JPG, PNG or PDF files.');
         const account = identity(api);

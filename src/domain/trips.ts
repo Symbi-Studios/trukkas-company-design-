@@ -75,6 +75,24 @@ export function tripStatusTone(status) {
   return STATUS_TONE[status] || 'neutral';
 }
 
+/**
+ * Status moves the company can make right now, in the order the trip goes.
+ * Built from the wire status so the menu only offers what the API accepts
+ * (tripsApi.updateCompanyTripStatus). Each entry: [label, icon, consequence].
+ */
+export function tripStatusMoves(trip) {
+  if (!trip?.apiBacked) return [];
+  const moves = [];
+  if (trip.actions?.arrival) moves.push(['Arrived at Pickup', 'map-pin', 'The forwarder will see that the driver is at pickup.']);
+  if (trip.wireStatus === 'DRIVER_ARRIVED') moves.push(['In Transit', 'truck', 'Marks the container as picked up and on the way. The forwarder is told. This can’t be undone from here.']);
+  if (trip.wireStatus === 'IN_TRANSIT' && trip.liveCoordinates) moves.push(['At Destination', 'flag', 'Confirms arrival at the destination using the truck’s current GPS position. The forwarder is told to release the unlock code.']);
+  if (trip.actions?.pod) moves.push(['Submit Proof of Delivery', 'upload', null]);
+  if (trip.actions?.unlock) moves.push(['Start Offloading', 'key-round', null]);
+  if (trip.actions?.offloadComplete) moves.push(['Offloading Complete', 'circle-check', 'Tells the forwarder offloading is finished. This can’t be undone from here.']);
+  if (trip.actions?.containerReturned) moves.push(['Container Returned', 'truck', 'Confirms the empty container is back. This can release payment and can’t be undone from here.']);
+  return moves;
+}
+
 export function nextTripStage(trip) {
   if (trip.apiBacked) {
     if (trip.actions?.arrival) return 'Arrived at Pickup';

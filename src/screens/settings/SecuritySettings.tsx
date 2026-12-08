@@ -1,7 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Badge, Banner, Button, ChoiceCard, EmptyState, Icon, Modal, SectionCard, SkeletonRow, Switch, TextField } from '../../ds';
+import { Badge, Banner, Button, ChoiceCard, EmptyState, Icon, Modal, SectionCard, SkeletonRow, Switch, TextField, useConfirm } from '../../ds';
 import { useGetOnboardingSecurityQuery } from '../../store/features/auth/onboardingApi';
 import {
   useChangeSettingsPasswordMutation, useGetSettingsSessionsQuery, useSetupSettingsTwoFactorMutation,
@@ -122,7 +122,8 @@ function TwoFactorSetupModal({ open, onClose, email, onEnabled, canEdit }) {
   const close = () => { if (setupPending.current) return; if (stage === 'codes') onEnabled(); reset(); onClose(); };
 
   return (
-    <Modal open={open} onClose={close} width={540} title="Set Up Two-Factor Authentication"
+    // The backup codes are shown once: no Escape, scrim or × until "I’ve saved my codes".
+    <Modal open={open} onClose={close} closable={stage !== 'codes'} width={540} title="Set Up Two-Factor Authentication"
       description={stage === 'codes' ? 'Save these backup codes somewhere safe.' : 'Add a second step when you sign in.'}
       footer={
         stage === 'choose' ? <><Button variant="outline" disabled={busy} onClick={close}>Cancel</Button><Button iconRight="arrow-right" onClick={next} disabled={!canEdit || busy}>Continue</Button></>
@@ -249,7 +250,7 @@ function TwoFactorCard({ security, email, canEdit, onToast }) {
           <TextField label="6-digit code or backup code" autoComplete="off" value={proof} onChange={(event) => setProof(event.target.value.toUpperCase())} error={error || undefined} />
         </div>
       </Modal>
-      <Modal open={codesOpen} onClose={closeCodes} width={460} title="Backup Codes" description="Each code can be used once if you can’t access your second factor." footer={<Button onClick={closeCodes}>Done</Button>}>
+      <Modal open={codesOpen} onClose={closeCodes} closable={false} width={460} title="Backup Codes" description="Each code can be used once if you can’t access your second factor. They won’t be shown again." footer={<Button onClick={closeCodes}>I’ve saved my codes</Button>}>
         <BackupCodes codes={newCodes} email={email} />
       </Modal>
     </SectionCard>
@@ -283,19 +284,28 @@ export function SecuritySettings({ onToast }) {
     sessions: !sessionsError ? sessions ?? [] : [],
   };
   const others = security.sessions.filter((s) => s.current === false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   async function changeSignInAlerts(enabled) {
     if (alertsPending.current || !canEdit || security.loginAlerts === null) return;
     alertsPending.current = true;
     try { await updateSignInAlerts({ enabled }).unwrap(); onToast(enabled ? 'Sign-in alerts on.' : 'Sign-in alerts off.'); }
-    catch (err) { onToast(getApiErrorMessage(err)); }
+    catch (err) { onToast(getApiErrorMessage(err), 'error'); }
     finally { alertsPending.current = false; }
   }
-  async function endSession(id) {
-    if (sessionPending.current || !canEdit || !security.sessions.some((session) => session.id === id && session.current === false)) return;
-    sessionPending.current = true;
-    try { await revokeSession({ id }).unwrap(); onToast('Session signed out.'); }
-    catch (err) { onToast(getApiErrorMessage(err)); }
-    finally { sessionPending.current = false; }
+  function endSession(session) {
+    if (sessionPending.current || !canEdit || !security.sessions.some((item) => item.id === session.id && item.current === false)) return;
+    confirm({
+      title: 'Sign out this device?',
+      body: `${session.device} will be signed out and has to sign in again to use Trukkas.`,
+      confirmLabel: 'Sign Out Device',
+      onConfirm: async () => {
+        if (sessionPending.current) return;
+        sessionPending.current = true;
+        try { await revokeSession({ id: session.id }).unwrap(); onToast('Session signed out.'); }
+        catch (err) { throw new Error(getApiErrorMessage(err)); }
+        finally { sessionPending.current = false; }
+      },
+    });
   }
 
   if (isLoading) return <>
@@ -320,10 +330,11 @@ export function SecuritySettings({ onToast }) {
           <div key={s.id} className={styles.row}>
             <span className={styles.iconTile} data-tone="neutral"><Icon name={/iphone|ios|android/i.test(s.device) ? 'smartphone' : 'monitor'} size={18} /></span>
             <span className={styles.rowMain}><strong>{s.device}{s.current && <Badge tone="success" style={{ marginLeft: 8 }}>This device</Badge>}</strong><small>{s.location} · {s.ip} · {s.lastActive}</small></span>
-            {!s.current && <Button size="sm" variant="outline" disabled={!canEdit || revokingSession || s.current !== false} onClick={() => endSession(s.id)}>Sign Out</Button>}
+            {!s.current && <Button size="sm" variant="outline" disabled={!canEdit || revokingSession || s.current !== false} onClick={() => endSession(s)}>Sign Out</Button>}
           </div>
         ))}
       </SectionCard>
+      {confirmDialog}
     </>
   );
 }

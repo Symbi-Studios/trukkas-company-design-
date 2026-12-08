@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, IconButton, LabelValue, TextField } from '../ds';
+import { Button, IconButton, LabelValue, TextField, useConfirm } from '../ds';
 import { useSubmitMultiTruckBidMutation } from '../store/features/jobs/jobsApi';
 import { validMoneyAmount } from '../domain/money';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -66,6 +66,16 @@ function BlockedNotice({ block }) {
   );
 }
 
+/** What "Bid at offer price" does, said before it's sent: it's still a bid. */
+function offerBidBody(job, count, perTruck, total) {
+  const slots = job.bidSlots;
+  return [
+    `This sends a bid for ${trucksLabel(count)} at the forwarder’s price of ${money(perTruck)} per truck${count > 1 ? ` (${money(total)} in total)` : ''}.`,
+    'The job is yours only when the forwarder accepts it.',
+    slots?.remaining != null && slots?.max != null ? `It uses one of your ${slots.remaining} remaining bids on this job.` : 'It uses one of your bids on this job.',
+  ].join(' ');
+}
+
 function BidFootnote({ job, bidding }) {
   const slots = job.bidSlots;
   const parts = [
@@ -122,6 +132,7 @@ function TruckCountField({ value, onChange, limits, disabled }) {
 
 function MultiTruckBidForm({ job, onDone, onBusyChange }: MultiTruckBidFormProps) {
   const [submitBid] = useSubmitMultiTruckBidMutation();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [truckCount, setTruckCount] = useState('');
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -159,7 +170,9 @@ function MultiTruckBidForm({ job, onDone, onBusyChange }: MultiTruckBidFormProps
     try {
       await submitBid({ jobId: job.id, truckCount: count, priceMode, pricePerTruck: priceMode === 'COUNTER' ? Number(price) : undefined, bidding, idempotencyKey: requestKey.current.key }).unwrap();
       requestKey.current = null;
-      onDone(priceMode === 'ACCEPT_LISTED' ? `You accepted the forwarder’s price for ${trucksLabel(count)} on ${job.number}.` : `Bid for ${trucksLabel(count)} sent on ${job.number}.`);
+      onDone(priceMode === 'ACCEPT_LISTED'
+        ? `Bid for ${trucksLabel(count)} at the forwarder’s price sent on ${job.number}. Waiting for the forwarder to accept.`
+        : `Bid for ${trucksLabel(count)} sent on ${job.number}. Waiting for the forwarder to accept.`);
     } catch (err) {
       const code = err?.data?.code ?? err?.data?.data?.code;
       if (REJECTED_BID_CODES.has(code)) requestKey.current = null;
@@ -193,9 +206,16 @@ function MultiTruckBidForm({ job, onDone, onBusyChange }: MultiTruckBidFormProps
       <div style={{ display: 'grid', gap: 8 }}>
         {price
           ? <Button type="submit" size="lg" icon="send" fullWidth disabled={busy || !canCounter}>{busy ? 'Sending…' : counterTotal != null ? `Place Bid · ${money(counterTotal)}` : 'Place Bid'}</Button>
-          : <Button type="button" size="lg" icon="check" fullWidth disabled={busy || !canAccept} onClick={() => send('ACCEPT_LISTED')}>{busy ? 'Sending…' : acceptTotal != null ? `Accept Offer · ${money(acceptTotal)}` : 'Accept Offer'}</Button>}
+          : <Button type="button" size="lg" icon="check" fullWidth disabled={busy || !canAccept}
+              onClick={() => canAccept && confirm({
+                title: 'Bid at the forwarder’s price?', body: offerBidBody(job, count, listed, acceptTotal),
+                confirmLabel: 'Send Bid', tone: 'primary', onConfirm: () => send('ACCEPT_LISTED'),
+              })}>
+              {busy ? 'Sending…' : acceptTotal != null ? `Bid at Offer Price · ${money(acceptTotal)}` : 'Bid at Offer Price'}
+            </Button>}
       </div>
       <BidFootnote job={job} bidding={bidding} />
+      {confirmDialog}
     </form>
   );
 }
@@ -208,6 +228,7 @@ export function BidForm(props) {
 // No free-text message: forwarders and trucking companies don't contact each other on Trukkas.
 function SingleTruckBidForm({ job, onDone, onBusyChange }) {
   const [submitCountedBid] = useSubmitMultiTruckBidMutation();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -234,7 +255,9 @@ function SingleTruckBidForm({ job, onDone, onBusyChange }) {
       if (requestKey.current?.fingerprint !== fingerprint) requestKey.current = { fingerprint, key: globalThis.crypto?.randomUUID?.() };
       await submitCountedBid({ jobId: job.id, truckCount: 1, priceMode, pricePerTruck: acceptOffer ? undefined : Number(amount), bidding, idempotencyKey: requestKey.current.key }).unwrap();
       requestKey.current = null;
-      onDone(acceptOffer ? `You accepted the forwarder’s offer on ${job.number}.` : `Bid sent on ${job.number}.`);
+      onDone(acceptOffer
+        ? `Bid at the forwarder’s price sent on ${job.number}. Waiting for the forwarder to accept.`
+        : `Bid sent on ${job.number}. Waiting for the forwarder to accept.`);
     } catch (err) {
       const code = err?.data?.code ?? err?.data?.data?.code;
       if (REJECTED_BID_CODES.has(code)) requestKey.current = null;
@@ -253,9 +276,18 @@ function SingleTruckBidForm({ job, onDone, onBusyChange }) {
       {block ? <BlockedNotice block={block} /> : error && <span role="alert" className="tk-meta" style={{ color: 'var(--tk-danger)' }}>{error}</span>}
       <div style={{ display: 'grid', gap: 8 }}>
         <Button type="submit" size="lg" icon="send" fullWidth disabled={busy || !!block || !biddingReady || !amount || !!amountError}>{busy ? 'Sending…' : 'Place Bid'}</Button>
-        {listedPrice != null && <Button type="button" variant="secondary" fullWidth disabled={busy || !!block || !biddingReady || !acceptReady} onClick={() => send(true)}>Accept Offer · {money(listedPrice)}</Button>}
+        {listedPrice != null && (
+          <Button type="button" variant="secondary" fullWidth disabled={busy || !!block || !biddingReady || !acceptReady}
+            onClick={() => confirm({
+              title: 'Bid at the forwarder’s price?', body: offerBidBody(job, 1, listedPrice, listedPrice),
+              confirmLabel: 'Send Bid', tone: 'primary', onConfirm: () => send(true),
+            })}>
+            Bid at Offer Price · {money(listedPrice)}
+          </Button>
+        )}
       </div>
       <BidFootnote job={job} bidding={bidding} />
+      {confirmDialog}
     </form>
   );
 }

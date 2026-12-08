@@ -250,7 +250,7 @@ function BidModal({ job, open, onClose, onDone }) {
       description={`${job.number} · ${jobTitle(job)} · ${job.pickupPlace ?? job.origin} → ${job.dropoffPlace ?? job.deliveryAddress ?? job.destination}`}
       footer={<Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>}
     >
-      {isFetching && !detail ? <SkeletonRow variant="detail" /> : error ? <EmptyState icon="briefcase" title={getApiErrorMessage(error)} /> : detail ? <BidForm job={detail} onDone={onDone} onBusyChange={setBusy} /> : null}
+      {isFetching && !detail ? <SkeletonRow variant="detail" /> : error && !detail ? <EmptyState icon="briefcase" title={getApiErrorMessage(error)} /> : detail ? <BidForm job={detail} onDone={onDone} onBusyChange={setBusy} /> : null}
     </Modal>
   );
 }
@@ -346,8 +346,9 @@ export function Jobs() {
   const currentPage = Math.min(page, pageCount);
   const pageRows = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const selectedRow = pageRows.find((j) => j.id === selectedId) || null;
-  const { currentData: selectedDetail, error: selectedError } = useGetJobDetailQuery(selectedId, { skip: !selectedRow, pollingInterval: 30000 });
-  const selected = selectedRow ? (selectedError ? selectedRow : selectedDetail ?? selectedRow) : null;
+  // A failed poll keeps the last loaded detail rather than dropping back to the list row.
+  const { currentData: selectedDetail } = useGetJobDetailQuery(selectedId, { skip: !selectedRow, pollingInterval: 30000 });
+  const selected = selectedRow ? selectedDetail ?? selectedRow : null;
 
   useEffect(() => {
     if (selectedId !== '' && !selected && pageRows[0] && window.matchMedia('(min-width: 1200px)').matches) setSelectedId(pageRows[0].id);
@@ -364,7 +365,7 @@ export function Jobs() {
         setSelectedId('');
         showToast(<span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>Hidden from Find Jobs.<Button size="sm" variant="ghost" onClick={() => handleDecline(job, false)}>Undo</Button></span>);
       } else showToast('Job is back in Find Jobs.');
-    } catch (err) { showToast(err instanceof Error ? err.message : getApiErrorMessage(err)); }
+    } catch (err) { showToast(err instanceof Error ? err.message : getApiErrorMessage(err), 'error'); }
   }
 
   async function handleSave(job) {
@@ -376,7 +377,7 @@ export function Jobs() {
       const updated = await saveJob({ jobId: job.id, saved: !job.saved }).unwrap();
       showToast(updated.saved ? 'Job saved.' : 'Removed from saved jobs.');
     } catch (err) {
-      showToast(getApiErrorMessage(err));
+      showToast(getApiErrorMessage(err), 'error');
     } finally {
       saving.current.delete(job.id);
       setSavingJobs(new Set(saving.current));

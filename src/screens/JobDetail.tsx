@@ -7,7 +7,7 @@ import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from '../router';
 import {
   Avatar, Badge, Button, Card, DataTable, DropdownMenu, EmptyState, Icon, IconButton, LabelValue, Modal,
-  PageHeader, ProgressBar, SectionCard, Select, SkeletonRow, Tabs, Textarea, TextField,
+  PageHeader, ProgressBar, SectionCard, Select, SkeletonRow, Tabs, Textarea, TextField, useConfirm,
 } from '../ds';
 import { useSetJobDeclinedMutation, useDispatchJobDriverMutation, useGetAvailableJobsQuery, useGetJobDetailQuery, useGetJobDispatchOptionsQuery, useGetJobEarningsQuery, useGetJobPaperworkQuery, useGetJobReviewQuery, useSetSavedJobMutation, useWithdrawJobBidMutation } from '../store/features/jobs/jobsApi';
 import { receiptView } from '../store/features/jobs/jobContracts';
@@ -16,7 +16,7 @@ import { tripDetailHref } from '../domain/tripLinks';
 import { useGetCompanyTripsQuery } from '../store/features/trips/tripsApi';
 import { useGetFleetEligibilityQuery } from '../store/features/fleet/fleetApi';
 import { TruckRestrictionBanner, blockedMessage } from '../components/MaintenanceCompliance';
-import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
+import { getApiErrorMessage, isNotFoundError } from '../store/api/getApiErrorMessage';
 import { hasCargoPhotos, isMarketplaceJob, jobStatusTone, jobTitle } from '../domain/jobs';
 import {
   tripHealth, tripHealthTone, shortPlace,
@@ -29,6 +29,7 @@ import { BidForm } from '../components/BidForm';
 import { JobLoadAssignments } from '../components/JobLoadAssignments';
 import { RouteMap } from '../components/RouteMap';
 import { Toast, copyLink, useToast } from '../components/Toast';
+import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import { ReassignDriverModal } from '../components/TripStageCard';
 import { LoadList, Stars, tonnesLabel, trucksNeededLabel } from './Jobs';
 import styles from './JobDetail.module.css';
@@ -56,6 +57,7 @@ function BidCard({ job, matched, onToast }) {
 
 function MyBidCard({ job, onToast }) {
   const [withdrawBid] = useWithdrawJobBidMutation();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submitting = useRef(false);
@@ -87,12 +89,17 @@ function MyBidCard({ job, onToast }) {
         {job.myBid.message && <p className={styles.quote}>“{job.myBid.message}”</p>}
         <Button
           variant="danger" disabled={busy || job.myBid.canWithdraw === false}
-          onClick={withdraw}
+          onClick={() => confirm({
+            title: 'Withdraw your bid?',
+            body: `The forwarder will no longer see it. A withdrawn bid still counts toward this job’s bid limit${job.bidSlots?.remaining != null ? `: you’ll have ${job.bidSlots.remaining} of ${job.bidSlots.max ?? 3} left` : ''}.`,
+            confirmLabel: 'Withdraw Bid', onConfirm: withdraw,
+          })}
         >
           {busy ? 'Withdrawing…' : 'Withdraw Bid'}
         </Button>
         {error && <span role="alert" style={{ color: 'var(--tk-danger)', font: '500 13px/18px var(--tk-font-sans)' }}>{error}</span>}
       </div>
+      {confirmDialog}
     </SectionCard>
   );
 }
@@ -119,11 +126,13 @@ function DispatchCard({ job, summary, onDispatch, onReassign }) {
             <Button size="sm" variant="outline" icon="repeat" onClick={onReassign}>Change Driver</Button>
           </div>
         )}
-        {job.status === 'In Progress' && !job.awaitingDriver && (
+        {job.status === 'In Progress' && !job.awaitingDriver && (job.multiTruck ? (
+          <span className="tk-meta">{done ? 'Every load has a driver.' : `Give each ${job.category === 'Break-bulk' ? 'rack' : 'container'} a driver in the list below${summary.remaining != null ? ` (${summary.remaining} left)` : ''}.`}</span>
+        ) : (
           <Button size="lg" icon="truck" fullWidth disabled={done || !job.canDispatch} onClick={onDispatch}>
             {done ? 'All trucks dispatched' : `Dispatch Truck (${summary.remaining ?? '—'} left)`}
           </Button>
-        )}
+        ))}
       </div>
     </SectionCard>
   );
@@ -268,8 +277,9 @@ export function JobDetail({ apiJobId } = {}) {
   const jobId = apiJobId ?? params.jobId;
   const navigate = useNavigate();
   const company = useSelector((state) => state.auth.account);
-  const { currentData: loadedJob, error, isFetching } = useGetJobDetailQuery(jobId, { skip: !jobId, refetchOnMountOrArgChange: true, pollingInterval: 30000 });
-  const job = error ? undefined : loadedJob;
+  const { currentData: loadedJob, error, isFetching, refetch } = useGetJobDetailQuery(jobId, { skip: !jobId, refetchOnMountOrArgChange: true, pollingInterval: 30000 });
+  // Keep the last loaded job when a background refresh fails; open dialogs and typed text stay.
+  const job = loadedJob;
   const marketplaceJob = job && isMarketplaceJob(job);
   const { currentData: loadedAvailableJobs, error: availableError } = useGetAvailableJobsQuery(undefined, { skip: !marketplaceJob });
   const { currentData: loadedEarnings, error: earningsError, isLoading: earningsLoading, isFetching: earningsFetching, refetch: refetchEarnings } = useGetJobEarningsQuery(job, { skip: !job || !!marketplaceJob });
@@ -302,10 +312,14 @@ export function JobDetail({ apiJobId } = {}) {
   if (isFetching && !loadedJob) return <SkeletonRow variant="detail" />;
 
   if (!job) {
+    const notFound = !error || isNotFoundError(error);
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
-        <PageHeader title="Job not found" crumbs={[{ label: 'Jobs', onClick: () => navigate('/jobs') }, 'Job Details']} />
-        <EmptyState icon="briefcase" title={error ? getApiErrorMessage(error) : 'This job could not be found'} description={error ? undefined : 'It may have been withdrawn by the forwarder.'} action={<Button variant="outline" onClick={() => navigate('/jobs')}>Back to Find Jobs</Button>} />
+        <PageHeader title={notFound ? 'Job not found' : 'Couldn’t load this job'} crumbs={[{ label: 'Jobs', onClick: () => navigate('/jobs') }, 'Job Details']} />
+        <EmptyState icon="briefcase" title={notFound ? 'This job could not be found' : getApiErrorMessage(error)} description={notFound ? 'It may have been withdrawn by the forwarder.' : undefined}
+          action={notFound
+            ? <Button variant="outline" onClick={() => navigate('/jobs')}>Back to Find Jobs</Button>
+            : <Button variant="outline" icon="refresh-cw" onClick={() => refetch()}>Try Again</Button>} />
       </div>
     );
   }
@@ -322,7 +336,7 @@ export function JobDetail({ apiJobId } = {}) {
       const updated = await setSavedJob({ jobId: job.id, saved: !job.saved }).unwrap();
       showToast(updated.saved ? 'Job saved.' : 'Removed from saved jobs.');
     } catch (err) {
-      showToast(getApiErrorMessage(err));
+      showToast(getApiErrorMessage(err), 'error');
     } finally {
       savingJob.current = false;
       setSaving(false);
@@ -335,12 +349,12 @@ export function JobDetail({ apiJobId } = {}) {
       await navigator.clipboard.writeText(job.id);
       showToast('Job ID copied.');
     } catch {
-      showToast('Could not copy the job ID. Please copy it manually.');
+      showToast('Could not copy the job ID. Please copy it manually.', 'error');
     }
   }
   function downloadDocument(doc) {
     const url = typeof doc.url === 'string' && /^https?:\/\//i.test(doc.url) ? doc.url : null;
-    if (!url) { showToast('This document is currently unavailable for download.'); return; }
+    if (!url) { showToast('This document is currently unavailable for download.', 'error'); return; }
     window.open(url, '_blank', 'noopener,noreferrer');
   }
   const openMap = () => document.getElementById('job-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -363,7 +377,7 @@ export function JobDetail({ apiJobId } = {}) {
             {marketplace && !job.myBid && (
               <Button variant="outline" icon="eye-off" disabled={declining} onClick={async () => {
                 try { await setDeclined({ jobId: job.id, declined: true }).unwrap(); navigate('/jobs'); }
-                catch (err) { showToast(err instanceof Error ? err.message : getApiErrorMessage(err)); }
+                catch (err) { showToast(err instanceof Error ? err.message : getApiErrorMessage(err), 'error'); }
               }}>Not Interested</Button>
             )}
             <Button variant="outline" icon="link" onClick={() => copyLink(showToast)}>Copy Link</Button>
@@ -382,6 +396,8 @@ export function JobDetail({ apiJobId } = {}) {
           </>
         }
       />
+
+      <RefreshFailedBanner error={error} retrying={isFetching} onRetry={() => refetch()} />
 
       <div className={styles.metaLine}>
         <span>{job.number}</span>
@@ -453,7 +469,7 @@ export function JobDetail({ apiJobId } = {}) {
             <SectionCard
               title={`Trips for this Job (${jobTrips?.length ?? '—'})`}
               description={`${summary.dispatched ?? '—'} of ${summary.required ?? '—'} trucks dispatched · ${summary.completed ?? '—'} delivered`}
-              action={job.status === 'In Progress' && summary.remaining > 0 && <Button size="sm" icon="plus" onClick={() => setDispatchOpen(true)}>Dispatch Truck</Button>}
+              action={job.status === 'In Progress' && job.canDispatch && summary.remaining > 0 && <Button size="sm" icon="plus" onClick={() => setDispatchOpen(true)}>Dispatch Truck</Button>}
               pad="none"
             >
               {tripsLoading ? <SkeletonRow columns={4} /> : tripsError ? <EmptyState icon="route" title={getApiErrorMessage(tripsError)} /> : jobTrips === null ? <span className="tk-meta">—</span> : jobTrips.length === 0 ? (

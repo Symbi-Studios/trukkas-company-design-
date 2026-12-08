@@ -4,6 +4,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import { makeStore } from './store';
 import { setCredentials } from './features/auth/authSlice';
+import { SessionSync } from './features/auth/SessionSync';
 import type { CompanySessionData } from '../types/auth';
 
 // The Next.js server reads the signed-in company (from the httpOnly cookie) and hands it to the
@@ -15,5 +16,5 @@ export function StoreProvider({ initialAuth, children }: { initialAuth: CompanyS
     if (initialAuth) created.dispatch(setCredentials(initialAuth));
     return created;
   });
-  return <Provider store={store}>{children}</Provider>;
+  return <Provider store={store}><SessionSync />{children}</Provider>;
 }

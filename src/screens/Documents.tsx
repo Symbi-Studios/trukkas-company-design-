@@ -1,7 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '../router';
 import {
   Avatar, Badge, Banner, Button, Card, DataTable, EmptyState, Icon, LabelValue, PageHeader, ProgressBar, SearchField, SectionCard, SkeletonRow, StatCard, Tabs,
@@ -53,7 +53,7 @@ export function Documents() {
   const [query, setQuery] = useState('');
   const [uploadType, setUploadType] = useState(null);
   const [toast, showToast] = useToast();
-  useEffect(() => { if (companyError) showToast(getApiErrorMessage(companyError)); }, [companyError, showToast]);
+  useEffect(() => { if (companyError) showToast(getApiErrorMessage(companyError), 'error'); }, [companyError, showToast]);
 
   useEffect(() => {
     const onSearch = (event) => setQuery(event.detail || '');
@@ -63,7 +63,7 @@ export function Documents() {
 
   const companyDocs = !companyDocsError ? library?.documents : null;
   // GET /company-documents decides which company documents are required (decided 24 Nov 2026).
-  const COMPANY_DOCUMENT_REQUIREMENTS = companyRequirementsFrom(library);
+  const COMPANY_DOCUMENT_REQUIREMENTS = useMemo(() => companyRequirementsFrom(library), [library]);
   const companyCompliance = !companyDocsError && library?.compliance
     ? library.compliance : documentCompliance(COMPANY_DOCUMENT_REQUIREMENTS, companyDocs, Object.keys(companyDocumentTypes), library?.missingTypes ?? []);
   const vehicleRows = !vehicleError ? vehicleData ?? [] : [];

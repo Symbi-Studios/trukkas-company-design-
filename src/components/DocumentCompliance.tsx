@@ -74,11 +74,16 @@ export function UploadDocumentModal({ open, onClose, ownerType, ownerId, ownerLa
   const [error, setError] = useState('');
   const submitting = useRef(false);
 
+  // Reset only when the dialog opens, so a parent re-render (or a background
+  // refetch that rebuilds `requirements`) never wipes what was typed or chosen.
+  const latest = useRef({ initialType, requirements });
+  latest.current = { initialType, requirements };
   useEffect(() => {
     if (!open) return;
-    setType(initialType || requirements[0]?.type || '');
+    const { initialType: firstType, requirements: reqs } = latest.current;
+    setType(firstType || reqs[0]?.type || '');
     setFiles([]); setNumber(''); setExpiry(''); setError('');
-  }, [open, initialType, requirements]);
+  }, [open]);
 
   const req = requirements.find((r) => r.type === type) || { type, label: type, file: true };
   const needsFile = req.file !== false;

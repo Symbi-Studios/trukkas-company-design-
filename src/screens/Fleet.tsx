@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '../router';
 import {
   ActivityFeed, Badge, Button, Card, DataTable, DonutChart, DropdownMenu, EmptyState, Icon, LegendList,
-  PageHeader, SearchField, SkeletonRow, StatCard,
+  PageHeader, SearchField, SkeletonRow, StatCard, useConfirm,
 } from '../ds';
 import { useGetFleetEligibilityQuery, useGetFleetQuery, useGetFleetSummaryQuery, useUpdateFleetVehicleMutation } from '../store/features/fleet/fleetApi';
 import { blockedMessage } from '../components/MaintenanceCompliance';
@@ -35,12 +35,26 @@ export function Fleet() {
   const [toast, showToast] = useToast();
   const [updateVehicle, { isLoading: updating }] = useUpdateFleetVehicleMutation();
   const mutating = useRef(false);
-  async function changeStatus(truck) {
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  async function setStatus(truck, status) {
     if (mutating.current) return;
-    mutating.current = true; setRowMenu(null);
-    try { await updateVehicle({ id: truck.id, status: truck.status === 'Inactive' ? 'Active' : 'Inactive' }).unwrap(); }
-    catch (err) { showToast(getApiErrorMessage(err)); }
+    mutating.current = true;
+    try {
+      await updateVehicle({ id: truck.id, status }).unwrap();
+      showToast(status === 'Active' ? `${truck.plate} activated.` : `${truck.plate} deactivated.`);
+    } catch (err) { throw new Error(getApiErrorMessage(err)); }
     finally { mutating.current = false; }
+  }
+  function changeStatus(truck) {
+    if (mutating.current) return;
+    setRowMenu(null);
+    if (truck.status === 'Inactive') { setStatus(truck, 'Active').catch((err) => showToast(err.message, 'error')); return; }
+    confirm({
+      title: `Deactivate ${truck.plate}?`,
+      body: 'It won’t count as a free truck for bids or be available for new jobs until you reactivate it.',
+      confirmLabel: 'Deactivate Truck',
+      onConfirm: () => setStatus(truck, 'Inactive'),
+    });
   }
   const typeCount = (group) => !fleet || trucks.some((truck) => !typeGroup(truck.vehicleClass)) ? '—' : trucks.filter((truck) => typeGroup(truck.vehicleClass) === group).length;
   const [maintenanceTruck, setMaintenanceTruck] = useState(null);
@@ -87,7 +101,7 @@ export function Fleet() {
           <div style={{ display: 'flex', gap: 24, padding: '0 16px', borderBottom: '1px solid var(--tk-line)', overflowX: 'auto' }}>
             {VEHICLE_TABS.map((t) => (
               <button key={t} type="button" onClick={() => {
-                if (t !== 'All Vehicles' && (!fleet || trucks.some((truck) => truck.vehicleClass === '—'))) { showToast('Vehicle types are unavailable for some vehicles. Please refresh and try again.'); return; }
+                if (t !== 'All Vehicles' && (!fleet || trucks.some((truck) => truck.vehicleClass === '—'))) { showToast('Vehicle types are unavailable for some vehicles. Please refresh and try again.', 'error'); return; }
                 setTab(t);
               }} style={{
                 height: 46, border: 0, borderBottom: '2px solid ' + (tab === t ? 'var(--tk-blue)' : 'transparent'),
@@ -191,6 +205,7 @@ export function Fleet() {
           </Card>
         </div>
       </div>
+      {confirmDialog}
       <Toast message={toast} />
       <MaintenanceModal key={maintenanceTruck?.id ?? 'closed'} open={!!maintenanceTruck} onClose={() => setMaintenanceTruck(null)} truckId={maintenanceTruck?.id} />
     </div>

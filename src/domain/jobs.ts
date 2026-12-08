@@ -1,5 +1,6 @@
 // Pure helpers for the job marketplace and the company's won jobs. A job is the
-// forwarder's booking. One bid covers the whole job (all its trucks); after award
+// forwarder's booking. A company bids per truck (for now the backend requires a bid
+// for every truck still needed, so each award covers the whole job); after award
 // the lead driver runs the trip and each container / rack is given to a driver.
 import { validMoneyAmount } from './money';
 // The platform classifies cargo only as containerised or break-bulk (General Cargo is break-bulk).

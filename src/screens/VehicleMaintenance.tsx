@@ -107,7 +107,7 @@ export function VehicleMaintenance() {
                   if (updatingReminders.current) return;
                   updatingReminders.current = true;
                   try { await updateVehicle({ id: truck.id, remindersEnabled: !truck.remindersEnabled }).unwrap(); }
-                  catch (err) { showToast(getApiErrorMessage(err)); }
+                  catch (err) { showToast(getApiErrorMessage(err), 'error'); }
                   finally { updatingReminders.current = false; }
                 }} />
             </span>

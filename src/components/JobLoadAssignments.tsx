@@ -47,7 +47,7 @@ function AssignLoadModal({ job, item, onClose, onDone }) {
 
 /**
  * Every container (or bulk rack) on an awarded job, who's carrying it and its
- * release documents. One bid covers the whole job; the company then spreads the
+ * release documents. The award covers every truck on the job; the company then spreads the
  * load across its drivers and trucks here.
  */
 export function JobLoadAssignments({ job, canAssign, onToast }) {

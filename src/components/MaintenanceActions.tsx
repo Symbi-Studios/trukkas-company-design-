@@ -84,7 +84,7 @@ export function MaintenanceActionModal({ record, action, onClose, onDone }: { re
   );
 }
 
-export function MaintenanceExportButton({ truckId, search = '', status, disabled, onToast }: { truckId?: string; search?: string; status?: string; disabled?: boolean; onToast: (message: string) => void }) {
+export function MaintenanceExportButton({ truckId, search = '', status, disabled, onToast }: { truckId?: string; search?: string; status?: string; disabled?: boolean; onToast: (message: string, tone?: 'success' | 'error' | 'info') => void }) {
   const [exportRecords, { isFetching }] = useLazyExportFleetMaintenanceQuery();
   const downloading = useRef(false);
   async function download() {
@@ -98,7 +98,7 @@ export function MaintenanceExportButton({ truckId, search = '', status, disabled
         link.href = url; link.download = truckId ? 'vehicle-maintenance.csv' : 'fleet-maintenance.csv';
         document.body.appendChild(link); link.click(); link.remove();
       } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-    } catch (err) { onToast(getApiErrorMessage(err)); }
+    } catch (err) { onToast(getApiErrorMessage(err), 'error'); }
     finally { downloading.current = false; }
   }
   return <Button variant="outline" icon="download" title="Export up to 5,000 records" disabled={disabled || isFetching} onClick={download}>{isFetching ? 'Exporting…' : 'Export CSV'}</Button>;

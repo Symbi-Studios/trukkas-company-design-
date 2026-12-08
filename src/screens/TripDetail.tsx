@@ -6,21 +6,21 @@ import { useSearchParams } from 'next/navigation';
 import { useNavigate, useParams } from '../router';
 import {
   Avatar, Badge, Button, Card, DataTable, DropdownMenu, EmptyState, Icon, IconButton, LabelValue, MessageBubble,
-  PageHeader, SectionCard, Select, SkeletonRow, SplitButton, StatCard, Tabs, Textarea, TextField,
+  PageHeader, SectionCard, Select, SkeletonRow, SplitButton, StatCard, Tabs, Textarea, TextField, useConfirm,
 } from '../ds';
 import {
   useGetCompanyTripQuery, useGetCompanyTripMessagesQuery, useUpdateCompanyTripStatusMutation,
   useContactCompanyTripSupportMutation, useAddCompanyTripNoteMutation, useAddCompanyTripCostMutation,
   useUploadCompanyTripDocumentMutation, useRequestCompanyTripCancellationMutation, useSendCompanyTripMessageMutation,
 } from '../store/features/trips/tripsApi';
-import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
+import { getApiErrorMessage, isNotFoundError } from '../store/api/getApiErrorMessage';
 import { jobTitle } from '../domain/jobs';
 import { tripDetailHref } from '../domain/tripLinks';
 import { jobDetailHref } from '../domain/jobLinks';
 import { driverDetailHref } from '../domain/driverLinks';
 import { fleetDetailHref } from '../domain/fleetLinks';
 import {
-  TRIP_COST_CATEGORIES, TRIP_SECTIONS, TRIP_STAGES, isOpenTrip, nextTripStage, tripHealth, tripHealthTone, tripPhase,
+  TRIP_COST_CATEGORIES, TRIP_SECTIONS, isOpenTrip, tripHealth, tripHealthTone, tripPhase, tripStatusMoves,
 } from '../domain/trips';
 import { vehicleStatusTone } from '../domain/vehicles';
 import { formatNaira } from '../mock/format';
@@ -30,6 +30,7 @@ import { ReportIssueModal, UpdateLocationModal, TripPodModal, TripOffloadingModa
 import { TripStepper } from '../components/TripStepper';
 import { ReassignDriverModal, TripStageCard } from '../components/TripStageCard';
 import { Toast, copyLink, useToast } from '../components/Toast';
+import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import styles from './TripDetail.module.css';
 
 const STATE_BADGE = {
@@ -40,7 +41,7 @@ const amountLabel = (value) => typeof value === 'number' && Number.isFinite(valu
 const distanceLabel = (value) => typeof value === 'number' && Number.isFinite(value) ? `~ ${value.toLocaleString()} km` : '—';
 const weightLabel = (value) => typeof value === 'number' && Number.isFinite(value) ? `${value.toLocaleString()} kg` : '—';
 function downloadDocument(doc, onToast) {
-  if (!doc.url) { onToast('This document download is currently unavailable.'); return; }
+  if (!doc.url) { onToast('This document download is currently unavailable.', 'error'); return; }
   window.open(doc.url, '_blank', 'noopener,noreferrer');
 }
 
@@ -96,7 +97,7 @@ function TruckCard({ trip, truck, onToast }) {
         </span>
         {truck && <Badge tone={truck.status === '—' ? 'neutral' : vehicleStatusTone(truck.status)} dot>{truck.status}</Badge>}
       </div>
-      <button type="button" className={styles.centerLink} onClick={() => trip.truckId ? navigate(fleetDetailHref(trip.truckId)) : onToast('Truck details are currently unavailable.')}>View Truck Details</button>
+      <button type="button" className={styles.centerLink} onClick={() => trip.truckId ? navigate(fleetDetailHref(trip.truckId)) : onToast('Truck details are currently unavailable.', 'error')}>View Truck Details</button>
     </SectionCard>
   );
 }
@@ -125,7 +126,7 @@ function NotesCard({ trip, compact, onToast }) {
       await addNote({ tripId: trip.id, body: note.trim() }).unwrap();
       setNote('');
       onToast('Trip note added.');
-    } catch (err) { onToast(getApiErrorMessage(err)); }
+    } catch (err) { onToast(getApiErrorMessage(err), 'error'); }
     finally { submitting.current = false; }
   }
   const notes = trip.notes;
@@ -199,7 +200,7 @@ function DocumentsSection({ trip, job, onToast }) {
     try {
       await uploadDocument({ tripId: trip.id, file, name: displayName }).unwrap();
       onToast('Trip document uploaded.');
-    } catch (err) { onToast(getApiErrorMessage(err)); }
+    } catch (err) { onToast(getApiErrorMessage(err), 'error'); }
     finally { uploading.current = false; setUploadingName(null); }
   }
   return (
@@ -254,7 +255,7 @@ function CostsSection({ trip, job, onToast }) {
       await addCost({ tripId: trip.id, category: draft.category, amount, description: draft.description }).unwrap();
       setDraft((current) => ({ ...current, amount: '', description: '' }));
       onToast('Trip cost added.');
-    } catch (err) { onToast(getApiErrorMessage(err)); }
+    } catch (err) { onToast(getApiErrorMessage(err), 'error'); }
     finally { submitting.current = false; }
   }
   return (
@@ -307,7 +308,7 @@ function CommunicationSection({ trip, onToast }) {
   }
   return (
     <SectionCard title="Communication" description={`Private messages between your company and ${driverName} about ${trip.number}. Forwarders can’t see or join this conversation.`}>
-      {isFetching && !messages ? <SkeletonRow variant="list" rows={3} /> : messageError ? <EmptyState icon="messages-square" title={getApiErrorMessage(messageError)} /> : messages === undefined ? <span className="tk-meta">—</span> : messages.length === 0 ? <EmptyState icon="messages-square" title="No messages yet" description="Start the conversation with your driver." /> : (
+      {isFetching && !messages ? <SkeletonRow variant="list" rows={3} /> : messageError && !messages ? <EmptyState icon="messages-square" title={getApiErrorMessage(messageError)} /> : messages === undefined ? <span className="tk-meta">—</span> : messages.length === 0 ? <EmptyState icon="messages-square" title="No messages yet" description="Start the conversation with your driver." /> : (
         <div>
           {messages.map((m, i) => (
             <MessageBubble key={m.id ?? i} author={m.author} role={m.role} roleTone={m.role === 'Driver' ? 'orange' : 'blue'} time={m.time}>
@@ -340,7 +341,7 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
   const params = useParams();
   const tripId = explicitTripId ?? params.tripId;
   const navigate = useNavigate();
-  const { currentData: trip, error, isFetching } = useGetCompanyTripQuery(tripId, { skip: !tripId, refetchOnMountOrArgChange: true, pollingInterval: 30_000 });
+  const { currentData: trip, error, isFetching, refetch } = useGetCompanyTripQuery(tripId, { skip: !tripId, refetchOnMountOrArgChange: true, pollingInterval: 30_000 });
   const [updateStatus, { isLoading: updatingStatus }] = useUpdateCompanyTripStatusMutation();
   const [contactSupport] = useContactCompanyTripSupportMutation();
   const [requestCancellation] = useRequestCompanyTripCancellationMutation();
@@ -356,6 +357,7 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
   const [podOpen, setPodOpen] = useState(false);
   const [offloadingOpen, setOffloadingOpen] = useState(false);
   const [toast, showToast] = useToast();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   if (isFetching && !trip) return (
     <div className={styles.page}>
@@ -363,11 +365,17 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
       <SkeletonRow variant="detail" />
     </div>
   );
-  if (error || !trip || !job) {
+  // A failed background refresh keeps the last loaded trip on screen (see the
+  // banner below); only a real 404 means the trip is gone.
+  if (!trip || !job) {
+    const notFound = !error || isNotFoundError(error);
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
-        <PageHeader title="Trip not found" crumbs={[{ label: 'My Trips', onClick: () => navigate('/trips') }, tripId]} />
-        <EmptyState icon="route" title={error ? getApiErrorMessage(error) : 'This trip could not be found'} action={<Button variant="outline" onClick={() => navigate('/trips')}>Back to My Trips</Button>} />
+        <PageHeader title={notFound ? 'Trip not found' : 'Couldn’t load this trip'} crumbs={[{ label: 'My Trips', onClick: () => navigate('/trips') }, tripId]} />
+        <EmptyState icon="route" title={notFound ? 'This trip could not be found' : getApiErrorMessage(error)}
+          action={notFound
+            ? <Button variant="outline" onClick={() => navigate('/trips')}>Back to My Trips</Button>
+            : <Button variant="outline" icon="refresh-cw" onClick={() => refetch()}>Try Again</Button>} />
       </div>
     );
   }
@@ -375,21 +383,30 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
   const sectionHref = (value) => tripDetailHref(trip.id, value);
   const health = tripHealth(trip);
   const open = isOpenTrip(trip);
-  const next = nextTripStage(trip);
+  const moves = tripStatusMoves(trip);
+  const next = moves[0]?.[0] ?? null;
   const liveProgress = tripPhase(trip) === 'Active' ? trip.progress : undefined;
   const scrollToMap = () => document.getElementById('trip-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-  async function setStatus(status) {
-    if (statusSubmitting.current || updatingStatus || isFetching) return;
+  // Background polling never blocks a status change; the API checks the move.
+  function setStatus(status) {
+    if (statusSubmitting.current || updatingStatus) return;
     setStatusMenu(false);
     if (status === 'Submit Proof of Delivery') { setPodOpen(true); return; }
     if (status === 'Start Offloading') { setOffloadingOpen(true); return; }
-    statusSubmitting.current = true;
-    try {
-      const result = await updateStatus({ tripId: trip.id, status }).unwrap();
-      showToast(`${trip.number} marked ${result.status}.`);
-    } catch (err) { showToast(getApiErrorMessage(err)); }
-    finally { statusSubmitting.current = false; }
+    const consequence = moves.find(([label]) => label === status)?.[2];
+    confirm({
+      title: `Mark ${trip.number} as ${status}?`, body: consequence, confirmLabel: `Mark as ${status}`, tone: 'primary',
+      onConfirm: async () => {
+        if (statusSubmitting.current) return;
+        statusSubmitting.current = true;
+        try {
+          const result = await updateStatus({ tripId: trip.id, status }).unwrap();
+          showToast(`${trip.number} marked ${result.status}.`);
+        } catch (err) { throw new Error(getApiErrorMessage(err)); }
+        finally { statusSubmitting.current = false; }
+      },
+    });
   }
 
   const map = (
@@ -405,7 +422,8 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
     </div>
   );
   const quickActions = [
-    open && { label: 'Update Location', icon: 'map-pin', onClick: () => setLocationOpen(true) },
+    // The API accepts a location note only while the trip is under way.
+    tripPhase(trip) === 'Active' && { label: 'Update Location', icon: 'map-pin', onClick: () => setLocationOpen(true) },
     { label: 'Report Issue', icon: 'triangle-alert', onClick: () => setReportOpen(true) },
     section === 'timeline' && { label: 'Add Note', icon: 'file-plus', onClick: () => navigate(sectionHref('notes')) },
     { label: 'Contact Support', icon: 'headset', onClick: () => setSupportOpen(true), wide: section !== 'timeline' },
@@ -457,7 +475,7 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
         }
         actions={
           <>
-            <Button variant="secondary" icon="link" onClick={() => copyLink((message) => showToast(message === 'Link copied to clipboard.' ? 'Link copied. Only people on your team can open it.' : message))}>Copy Link</Button>
+            <Button variant="secondary" icon="link" onClick={() => copyLink((message, tone) => showToast(message === 'Link copied to clipboard.' ? 'Link copied. Only people on your team can open it.' : message, tone))}>Copy Link</Button>
             <Button variant="secondary" icon="triangle-alert" onClick={() => setReportOpen(true)}>Report Issue</Button>
             {open ? (
               <div style={{ position: 'relative' }}>
@@ -472,22 +490,14 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
                   <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 30 }}>
                     <DropdownMenu width={230} items={[
                       { section: 'Update Status' },
-                      ...[
-                        ['arrival', 'Arrived at Pickup', 'map-pin'],
-                        ['pod', 'Submit Proof of Delivery', 'upload'],
-                        ['unlock', 'Start Offloading', 'key-round'],
-                        ['offloadComplete', 'Offloading Complete', 'circle-check'],
-                        ['containerReturned', 'Container Returned', 'truck'],
-                      ].filter(([action]) => trip.actions?.[action]).map(([, label, icon]) => ({ label, icon, onClick: () => setStatus(label) })),
-                      // Completion releases the final payment and follows POD, container return and the
-                      // forwarder's confirmation, so it is never offered here.
-                      ...TRIP_STAGES.slice(TRIP_STAGES.indexOf(trip.status) + 1).filter((stage) => stage !== 'Completed').map((stage) => ({
-                        label: stage, icon: 'arrow-right', onClick: () => setStatus(stage),
-                      })),
+                      // Only moves the API accepts from the current wire status. Completion releases
+                      // the final payment after the forwarder confirms, so it is never offered here.
+                      ...moves.map(([label, icon]) => ({ label, icon, onClick: () => setStatus(label) })),
+                      ...(moves.length ? [] : [{ label: 'Waiting on the driver or forwarder', icon: 'clock', disabled: true }]),
                       { divider: true },
                       { label: 'Cancel Trip', icon: 'ban', tone: 'danger', onClick: () => {
                         setStatusMenu(false);
-                        if (trip.cancellationRequested) showToast('A cancellation request has already been sent to support.');
+                        if (trip.cancellationRequested) showToast('A cancellation request has already been sent to support.', 'info');
                         else setCancelOpen(true);
                       } },
                     ]} />
@@ -500,6 +510,8 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
           </>
         }
       />
+
+      <RefreshFailedBanner error={error} retrying={isFetching} onRetry={() => refetch()} />
 
       <Tabs
         value={section}
@@ -617,6 +629,7 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
           }
         }}
       />
+      {confirmDialog}
       <Toast message={toast} />
     </div>
   );

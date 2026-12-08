@@ -103,12 +103,12 @@ function MenuContent({ items, width, style }: { items: MenuItem[]; width: number
 function MenuRow({ item, danger }: { item: MenuItem; danger: boolean }) {
   const [hot, setHot] = React.useState(false);
   return (
-    <button type="button" role="menuitem" onClick={item.onClick}
-      onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)}
+    <button type="button" role="menuitem" onClick={item.disabled ? undefined : item.onClick} disabled={item.disabled} aria-disabled={item.disabled || undefined}
+      onMouseEnter={() => setHot(!item.disabled)} onMouseLeave={() => setHot(false)}
       style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '9px 10px',
-               border: 0, borderRadius: 'var(--tk-r-sm)', cursor: 'pointer', textAlign: 'left',
+               border: 0, borderRadius: 'var(--tk-r-sm)', cursor: item.disabled ? 'default' : 'pointer', textAlign: 'left',
                background: hot ? (danger ? 'var(--tk-danger-soft)' : 'var(--tk-surface-sunk)') : 'transparent',
-               color: danger ? 'var(--tk-danger)' : 'var(--tk-ink-700)',
+               color: item.disabled ? 'var(--tk-ink-400)' : danger ? 'var(--tk-danger)' : 'var(--tk-ink-700)',
                font: '500 13px/18px var(--tk-font-sans)', transition: 'var(--tk-transition)' }}>
       {item.icon && <Icon name={item.icon} size={16} />}
       <span style={{ flex: 1 }}>{item.label}</span>
@@ -123,6 +123,8 @@ export interface MenuItem {
   tone?: 'default' | 'danger';
   onClick?: () => void;
   trailing?: React.ReactNode;
+  /** shown but not clickable */
+  disabled?: boolean;
   /** uppercase group heading instead of a row */
   section?: string;
   divider?: boolean;

@@ -78,3 +78,8 @@ export function getApiErrorMessage(error: any) {
   if (typeof error?.status === 'number') return 'We couldn’t complete that. Please check your details and try again.';
   return uncertainResult;
 }
+
+/** True only when the backend answered 404, i.e. the record really is gone or not ours. */
+export function isNotFoundError(error: any) {
+  return error?.status === 404 || (error?.status === 'PARSING_ERROR' && error?.originalStatus === 404);
+}

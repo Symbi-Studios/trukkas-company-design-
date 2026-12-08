@@ -1,6 +1,8 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { baseApi, unwrapApiResponseData } from '../../api/baseApi';
 import { jobDetailHref } from '../../../domain/jobLinks';
+import { payoutDetailHref } from '../../../domain/payoutLinks';
+import { supportTicketHref } from '../../../domain/supportLinks';
 
 const text = (value) => typeof value === 'string' && value.trim() ? value : null;
 const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -33,7 +35,8 @@ function notificationView(notification) {
   const createdAt = date && Number.isFinite(date.getTime())
     ? new Intl.DateTimeFormat('en-NG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Lagos' }).format(date)
     : '—';
-  const jobId = text(notification.data?.jobId);
+  const data = notification.data && typeof notification.data === 'object' ? notification.data : {};
+  const target = notificationTarget(notification, data);
   return {
     id: text(notification.id),
     ...kind,
@@ -41,8 +44,24 @@ function notificationView(notification) {
     body: text(notification.body) ?? '—',
     read: typeof notification.isRead === 'boolean' ? notification.isRead : null,
     createdAt,
-    link: jobId ? jobDetailHref(jobId) : null,
+    link: target?.link ?? null,
+    linkLabel: target?.label ?? null,
   };
+}
+
+// Where a notification can take the reader. Documented: data.jobId (only a real
+// job id) and data.transactionId on PAYMENT. Not documented yet, used when present:
+// data.threadId (support replies) and feedback events (feedback replies).
+function notificationTarget(notification, data) {
+  const jobId = text(data.jobId);
+  if (jobId) return { link: jobDetailHref(jobId), label: 'Open job' };
+  const transactionId = text(data.transactionId);
+  if (notification.type === 'PAYMENT' && transactionId) return { link: payoutDetailHref(transactionId), label: 'View payment' };
+  const threadId = text(data.threadId);
+  if (threadId) return { link: supportTicketHref(threadId), label: 'Open ticket' };
+  const kind = [notification.kind, data.event, data.type].map((value) => text(value)?.toLowerCase() ?? '').join(' ');
+  if (kind.includes('feedback')) return { link: '/support/feedback', label: 'View your feedback' };
+  return null;
 }
 
 // A successful write can have its message on an outer envelope. If no

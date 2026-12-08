@@ -109,16 +109,15 @@ export function Dashboard() {
     ? [...notificationData.notifications].sort((a, b) => Number(a.read) - Number(b.read)).slice(0, 4) : null, [notificationData]);
   const metric = (value) => overviewLoading ? <Skeleton width={65} height={28} /> : value ?? '—';
 
-  async function openNotification(notification) {
-    if (markingRead || openingNotification.current) return;
+  // Open first; "mark read" runs in the background so a failure never blocks reading.
+  // Without a target, the notification opens in full on the Notifications page.
+  function openNotification(notification) {
+    if (openingNotification.current) return;
     openingNotification.current = true;
     setActionError(null);
-    try {
-      if (notification.read !== true) await markNotificationRead(notification.id).unwrap();
-      const destination = notification.link ?? (notification.type === 'payout' ? '/earnings-wallet' : null);
-      if (destination) router.push(destination);
-    } catch (error) { setActionError(error); }
-    finally { openingNotification.current = false; }
+    if (notification.read !== true && notification.id) markNotificationRead(notification.id).unwrap().catch((error) => setActionError(error));
+    router.push(notification.link ?? (notification.id ? `/notifications?open=${encodeURIComponent(notification.id)}` : '/notifications'));
+    openingNotification.current = false;
   }
 
   return (
@@ -142,8 +141,9 @@ export function Dashboard() {
       </section>
 
       <section className={styles.financeGrid}>
+        {/* GET /company/bids?tab=active lists live bids waiting on the forwarder, not work the company must do. */}
         <SectionCard
-          title="Jobs Requiring Your Action"
+          title="Bids Awaiting the Forwarder"
           count={pendingJobData?.total ?? '—'}
           action={<button className={styles.linkButton} onClick={() => router.push('/my-jobs')}>View all</button>}
           pad="none"

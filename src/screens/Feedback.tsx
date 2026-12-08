@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Link } from '../router';
+import { Link, useNavigate } from '../router';
 import { Badge, Button, Card, EmptyState, Icon, PageHeader, SkeletonRow } from '../ds';
 import { useGetMyFeedbackQuery } from '../store/features/feedback/feedbackApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -19,7 +19,13 @@ export function Feedback() {
   const { data, error, isLoading, refetch } = useGetMyFeedbackQuery(undefined, { refetchOnMountOrArgChange: true });
   const params = useSearchParams();
   const [sending, setSending] = useState(false);
+  const navigate = useNavigate();
   useEffect(() => { if (params.get('send') === '1') setSending(true); }, [params]);
+  // Drop ?send=1 on close so "Send feedback" from the account menu opens the dialog again.
+  const closeDialog = () => {
+    setSending(false);
+    if (params.get('send') === '1') navigate('/support/feedback', { replace: true });
+  };
   const [openId, setOpenId] = useState(null);
   const [toast, showToast] = useToast();
   const items = data ?? [];
@@ -59,7 +65,7 @@ export function Feedback() {
         )}
       </Card>
       <p className="tk-meta" style={{ margin: 0 }}>Need help with a job, payment or your account? <Link to="/support/new">Contact support</Link>.</p>
-      {sending && <SendFeedbackDialog onClose={() => setSending(false)} onSent={() => showToast('Thanks, your feedback was sent.')} />}
+      {sending && <SendFeedbackDialog onClose={closeDialog} onSent={() => showToast('Thanks, your feedback was sent.')} />}
       <Toast message={toast} />
     </div>
   );

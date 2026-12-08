@@ -50,7 +50,9 @@ export function walletJobView(jobSource, trip) {
   const job = jobView(jobSource);
   if (!job) return null;
   const earnings = earningsView(trip, job);
-  return { job, earnings, completedOn: dateLabel(trip.completedAt), delivered: trip.status === 'COMPLETED' ? 1 : null, required: 1 };
+  // A won job can carry several trucks; completion covers all of them.
+  const trucks = job.trucksRequired ?? null;
+  return { job, earnings, completedOn: dateLabel(trip.completedAt), delivered: trip.status === 'COMPLETED' ? trucks : null, required: trucks };
 }
 
 export function walletJobReceipt({ job, earnings, delivered, required, completedOn }, company) {

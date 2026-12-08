@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, IconButton, LabelValue, TextField, useConfirm } from '../ds';
+import { Button, IconButton, LabelValue, TextField, useConfirm, orNA } from '../ds';
 import { useSubmitMultiTruckBidMutation } from '../store/features/jobs/jobsApi';
 import { validMoneyAmount } from '../domain/money';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -185,7 +185,7 @@ function MultiTruckBidForm({ job, onDone, onBusyChange }: MultiTruckBidFormProps
     <form onSubmit={(event) => { event.preventDefault(); send('COUNTER'); }} style={{ display: 'grid', gap: 14 }}>
       <div style={summaryBox}>
         <LabelValue label="Trucks still needed" value={covered ? `${bidding.remainingTrucks} of ${bidding.totalTrucks}` : bidding?.remainingTrucks ?? '—'} />
-        <LabelValue label="Your free trucks for this job" value={bidding?.eligibleAvailableTrucks ?? '—'} />
+        <LabelValue label="Your free trucks for this job" value={bidding?.eligibleAvailableTrucks} />
         <LabelValue label="Forwarder’s offer" value={listed == null ? '—' : `${money(listed)} per truck`} />
         <LabelValue label="Allowed range" value={bidding?.minPerTruck == null && bidding?.maxPerTruck == null ? '—' : `${money(bidding?.minPerTruck)} – ${money(bidding?.maxPerTruck)} per truck`} />
       </div>

@@ -4,8 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '../router';
 import {
-  Avatar, Badge, Banner, Button, Card, DataTable, EmptyState, Icon, LabelValue, PageHeader, ProgressBar, SearchField, SectionCard, SkeletonRow, StatCard, Tabs,
-} from '../ds';
+  Avatar, Badge, Banner, Button, Card, DataTable, EmptyState, Icon, LabelValue, PageHeader, ProgressBar, SearchField, SectionCard, SkeletonRow, StatCard, Tabs, orNA } from '../ds';
 import { useGetCompanyDocumentLibraryQuery, useGetDocumentCompanyQuery, useGetDocumentVehiclesQuery, useGetDocumentDriversQuery, useUploadCompanyComplianceDocumentMutation } from '../store/features/documents/documentsApi';
 import { companyDocumentTypes, companyRequirementsFrom, documentCompliance, documentExpiryTotals, EMPTY_DOCUMENT_COMPANY, EXPIRING_SOON_DAYS } from '../store/features/documents/documentContracts';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -16,13 +15,15 @@ import { syncTopBarSearch } from '../pageSearch';
 import { VEHICLE_CLASSES } from '../domain/vehicles';
 import { ComplianceChecklist, UploadDocumentModal } from '../components/DocumentCompliance';
 import { DirectorVerificationFields } from '../components/DirectorVerificationPanel';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import styles from './Documents.module.css';
+import { LoadError } from '../components/LoadError';
+import { fraction, when } from '../domain/text';
 
 function ComplianceCell({ summary }) {
   return (
     <ProgressBar
-      value={summary.requiredMet ?? 0} max={summary.requiredTotal} caption={`${summary.requiredMet ?? '—'}/${summary.requiredTotal}`}
+      value={summary.requiredMet ?? 0} max={summary.requiredTotal} caption={fraction(summary.requiredMet, summary.requiredTotal, '/') ?? 'Not available'}
       color={summary.complete ? 'var(--tk-success)' : 'var(--tk-warning)'} style={{ minWidth: 120 }}
     />
   );
@@ -44,7 +45,7 @@ function StatusCell({ summary }) {
 export function Documents() {
   const navigate = useNavigate();
   const { currentData: library, error: companyDocsError, isLoading: companyDocsLoading } = useGetCompanyDocumentLibraryQuery(undefined, { refetchOnMountOrArgChange: true });
-  const { currentData: companyData, error: companyError } = useGetDocumentCompanyQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { currentData: companyData, error: companyError, isLoading: companyLoading } = useGetDocumentCompanyQuery(undefined, { refetchOnMountOrArgChange: true });
   const { currentData: vehicleData, error: vehicleError, isLoading: vehiclesLoading } = useGetDocumentVehiclesQuery(undefined, { refetchOnMountOrArgChange: true });
   const { currentData: driverData, error: driverError, isLoading: driversLoading } = useGetDocumentDriversQuery(undefined, { refetchOnMountOrArgChange: true });
   const [uploadCompanyDocument] = useUploadCompanyComplianceDocumentMutation();
@@ -52,7 +53,7 @@ export function Documents() {
   const [tab, setTab] = useState('company');
   const [query, setQuery] = useState('');
   const [uploadType, setUploadType] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   useEffect(() => { if (companyError) showToast(getApiErrorMessage(companyError), 'error'); }, [companyError, showToast]);
 
   useEffect(() => {
@@ -86,11 +87,11 @@ export function Documents() {
       />
 
       <section className={styles.stats}>
-        <StatCard icon="building-2" tint={companyCompliance.summary.complete ? 'green' : 'amber'} label="Business Verification" value={`${companyCompliance.summary.requiredMet ?? '—'}/${companyCompliance.summary.requiredTotal}`} caption={companyCompliance.summary.complete ? 'All required documents in place' : 'Required documents in place'} />
-        <StatCard icon="truck" label="Compliant Vehicles" value={`${compliantCount(!vehicleError ? vehicleData : null)}/${!vehicleError ? vehicleData?.length ?? '—' : '—'}`} caption="All required papers valid" />
-        <StatCard icon="users-round" tint="purple" label="Compliant Drivers" value={`${compliantCount(!driverError && driverData ? driverRows : null)}/${!driverError ? driverData?.length ?? '—' : '—'}`} caption="All required papers valid" />
-        <StatCard icon="clock-alert" tint="amber" label="Expiring Soon" value={expiring ?? '—'} caption={`Within ${EXPIRING_SOON_DAYS} days`} />
-        <StatCard icon="circle-x" tint="red" label="Expired" value={expired ?? '—'} caption="Renew to stay dispatchable" />
+        <StatCard loading={companyDocsLoading} icon="building-2" tint={companyCompliance.summary.complete ? 'green' : 'amber'} label="Business Verification" value={fraction(companyCompliance.summary.requiredMet, companyCompliance.summary.requiredTotal, '/')} caption={companyCompliance.summary.complete ? 'All required documents in place' : 'Required documents in place'} />
+        <StatCard loading={vehiclesLoading} icon="truck" label="Compliant Vehicles" value={fraction(compliantCount(!vehicleError ? vehicleData : null), !vehicleError ? vehicleData?.length : null, '/')} caption="All required papers valid" />
+        <StatCard loading={driversLoading} icon="users-round" tint="purple" label="Compliant Drivers" value={fraction(compliantCount(!driverError && driverData ? driverRows : null), !driverError ? driverData?.length : null, '/')} caption="All required papers valid" />
+        <StatCard loading={companyDocsLoading || vehiclesLoading || driversLoading} icon="clock-alert" tint="amber" label="Expiring Soon" value={expiring} caption={`Within ${EXPIRING_SOON_DAYS} days`} />
+        <StatCard loading={companyDocsLoading || vehiclesLoading || driversLoading} icon="circle-x" tint="red" label="Expired" value={expired} caption="Renew to stay dispatchable" />
       </section>
 
       {!companyDocsError && library?.verificationIncomplete === true && (
@@ -110,7 +111,7 @@ export function Documents() {
 
         {tab === 'company' && (
           <div className={styles.companyGrid}>
-            {companyDocsLoading ? <SkeletonRow variant="list" rows={5} /> : companyDocsError ? <EmptyState icon="file-text" title={getApiErrorMessage(companyDocsError)} /> : <ComplianceChecklist
+            {companyDocsLoading ? <SkeletonRow variant="list" rows={5} /> : companyDocsError ? <LoadError icon="file-text" what="company documents" error={companyDocsError} /> : <ComplianceChecklist
               title="Business Onboarding Documents"
               description="Required by Trukkas to verify your company before you can bid on jobs and receive payouts."
               requirements={COMPANY_DOCUMENT_REQUIREMENTS} docs={companyDocs ?? []}
@@ -121,17 +122,19 @@ export function Documents() {
             />}
             <div className={styles.side}>
               <SectionCard title="Company">
-                <LabelValue label="Name" value={company?.name} />
-                <LabelValue label="RC Number" value={company?.rcNumber} />
-                <LabelValue label="Verification" value={<Badge tone={company?.verification === 'Verified' ? 'success' : 'warning'}>{company?.verification}</Badge>} />
+                <LabelValue loading={companyLoading} label="Name" value={company?.name} />
+                <LabelValue loading={companyLoading} label="RC Number" value={company?.rcNumber} />
+                <LabelValue loading={companyLoading} label="Verification" value={company?.verification && company.verification !== '—' ? <Badge tone={company.verification === 'Verified' ? 'success' : 'warning'}>{company.verification}</Badge> : null} />
               </SectionCard>
               {company && (
                 <SectionCard title="Director" description="Director identity details reviewed by Trukkas.">
-                  <div className={styles.person}>
-                    <Avatar name={company.director?.name ?? '—'} size={40} />
-                    <span><strong>{company.director?.name ?? '—'}</strong><small>{company.director?.role ?? '—'}</small></span>
-                  </div>
-                  <LabelValue label="Date of Birth" value={company.director?.dob ?? '—'} />
+                  {company.director?.name && company.director.name !== '—' ? (
+                    <div className={styles.person}>
+                      <Avatar name={company.director.name} size={40} />
+                      <span><strong>{company.director.name}</strong>{company.director.role && company.director.role !== '—' && <small>{company.director.role}</small>}</span>
+                    </div>
+                  ) : <LabelValue label="Director" value={null} />}
+                  <LabelValue label="Date of Birth" value={company.director?.dob} />
                   <DirectorVerificationFields showDirector={false} />
                 </SectionCard>
               )}
@@ -150,7 +153,7 @@ export function Documents() {
           </div>
         )}
 
-        {tab === 'vehicles' && (vehiclesLoading ? <SkeletonRow columns={6} /> : vehicleError ? <EmptyState icon="truck" title={getApiErrorMessage(vehicleError)} /> : vehiclesShown.length === 0 ? <EmptyState icon="truck" title="No vehicles found" /> : (
+        {tab === 'vehicles' && (vehiclesLoading ? <SkeletonRow columns={6} /> : vehicleError ? <LoadError icon="truck" what="vehicles" error={vehicleError} /> : vehiclesShown.length === 0 ? <EmptyState icon="truck" title="No vehicles found" /> : (
           <DataTable
             rows={vehiclesShown} rowKey={(r) => r.truck.id} onRowClick={(r) => navigate(fleetDetailHref(r.truck.id, 'documents'))}
             columns={[
@@ -171,7 +174,7 @@ export function Documents() {
           />
         ))}
 
-        {tab === 'drivers' && (driversLoading ? <SkeletonRow columns={6} /> : driverError ? <EmptyState icon="user" title={getApiErrorMessage(driverError)} /> : driversShown.length === 0 ? <EmptyState icon="user" title="No drivers found" /> : (
+        {tab === 'drivers' && (driversLoading ? <SkeletonRow columns={6} /> : driverError ? <LoadError icon="user" what="drivers" error={driverError} /> : driversShown.length === 0 ? <EmptyState icon="user" title="No drivers found" /> : (
           <DataTable
             rows={driversShown} rowKey={(r) => r.driver.id} onRowClick={(r) => navigate(driverDetailHref(r.driver.id))}
             columns={[
@@ -207,7 +210,6 @@ export function Documents() {
         }}
         onDone={(doc) => { setUploadType(null); showToast(`${doc.name} submitted for review.`); }}
       />
-      <Toast message={toast} />
     </div>
   );
 }

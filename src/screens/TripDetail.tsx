@@ -6,8 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useNavigate, useParams } from '../router';
 import {
   Avatar, Badge, Button, Card, DataTable, DropdownMenu, EmptyState, Icon, IconButton, LabelValue, MessageBubble,
-  PageHeader, SectionCard, Select, SkeletonRow, SplitButton, StatCard, Tabs, Textarea, TextField, useConfirm,
-} from '../ds';
+  PageHeader, SectionCard, Select, SkeletonRow, SplitButton, StatCard, Tabs, Textarea, TextField, useConfirm, NotAvailable, orNA } from '../ds';
 import {
   useGetCompanyTripQuery, useGetCompanyTripMessagesQuery, useUpdateCompanyTripStatusMutation,
   useContactCompanyTripSupportMutation, useAddCompanyTripNoteMutation, useAddCompanyTripCostMutation,
@@ -29,9 +28,11 @@ import { RouteMap } from '../components/RouteMap';
 import { ReportIssueModal, UpdateLocationModal, TripPodModal, TripOffloadingModal } from '../components/TripModals';
 import { TripStepper } from '../components/TripStepper';
 import { ReassignDriverModal, TripStageCard } from '../components/TripStageCard';
-import { Toast, copyLink, useToast } from '../components/Toast';
+import { copyLink, useToast } from '../components/Toast';
 import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import styles from './TripDetail.module.css';
+import { LoadError } from '../components/LoadError';
+import { fraction, when } from '../domain/text';
 
 const STATE_BADGE = {
   done: ['success', 'Completed'], active: ['info', 'In Progress'], pending: ['neutral', 'Pending'], cancelled: ['danger', 'Cancelled'],
@@ -79,7 +80,7 @@ function DriverCard({ trip }) {
           </div>
           <button type="button" className={styles.centerLink} onClick={() => navigate(driverDetailHref(trip.driverId))}>View Driver Profile</button>
         </>
-      ) : <span className="tk-meta">{trip.driverAssigned === false ? 'No driver assigned.' : '—'}</span>}
+      ) : <span className="tk-meta">{trip.driverAssigned === false ? 'No driver assigned.' : <NotAvailable />}</span>}
     </SectionCard>
   );
 }
@@ -92,7 +93,7 @@ function TruckCard({ trip, truck, onToast }) {
         <span className={styles.truckTile}><Icon name="truck" size={30} /></span>
         <span>
           <strong>{trip.truckPlate}</strong>
-          <small>{truck?.makeModel || '—'}</small>
+          <small>{truck?.makeModel || <NotAvailable />}</small>
           {trip.trailer && <small>{trip.trailer}</small>}
         </span>
         {truck && <Badge tone={truck.status === '—' ? 'neutral' : vehicleStatusTone(truck.status)} dot>{truck.status}</Badge>}
@@ -131,14 +132,14 @@ function NotesCard({ trip, compact, onToast }) {
   }
   const notes = trip.notes;
   return (
-    <SectionCard title="Notes" count={compact ? undefined : trip.notes?.length ?? '—'}>
+    <SectionCard title="Notes" count={compact ? undefined : trip.notes?.length}>
       <form onSubmit={submit} className={styles.noteForm}>
         <TextField maxLength={2000} disabled={saving} placeholder="Add a note about this trip..." value={note} onChange={(e) => setNote(e.target.value)} style={{ flex: 1 }} />
         <Button type="submit" disabled={saving || !note.trim()}>{saving ? 'Adding…' : 'Add Note'}</Button>
       </form>
       {notes === null ? <p className="tk-meta" style={{ marginTop: 12 }}>—</p> : notes.length === 0 ? <p className="tk-meta" style={{ marginTop: 12 }}>No notes yet.</p> : (compact ? notes.slice(0, 2) : notes).map((n, i) => (
         <div key={n.id ?? i} className={styles.noteRow}>
-          <Avatar name={n.author === 'You' ? 'You' : n.author} size={32} tone="var(--tk-navy)" />
+          <Avatar name={n.author === 'You' ? 'You' : n.author} size={32} tone="var(--tk-blue-solid)" />
           <span>
             <span><strong>{n.author}</strong> <span className="tk-meta">{n.time}</span></span>
             <p>{n.body}</p>
@@ -156,8 +157,8 @@ function TimelineCard({ trip, onViewMap }) {
       action={onViewMap && <Button variant="secondary" size="sm" icon="map-pin" onClick={onViewMap}>View on Map</Button>}
     >
       <ol className={styles.timeline}>
-        {trip.timeline === null ? <span className="tk-meta">—</span> : trip.timeline.map((item, i) => {
-          const [tone, label] = STATE_BADGE[item.state] || ['neutral', '—'];
+        {trip.timeline === null ? <NotAvailable /> : trip.timeline.map((item, i) => {
+          const [tone, label] = STATE_BADGE[item.state] || ['neutral', 'Not available'];
           return (
             <li key={i} className={styles[item.state] || ''}>
               <span className={styles.tlDate}><strong>{item.date}</strong><small>{item.time}</small></span>
@@ -206,13 +207,13 @@ function DocumentsSection({ trip, job, onToast }) {
   return (
     <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
       <input ref={fileInput} hidden type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={handleFileChange} />
-      <SectionCard title="Trip Documents" count={trip.documents?.length ?? '—'} action={<Button size="sm" icon="upload" disabled={!!uploadingName} onClick={() => upload()}>{uploadingName ? 'Uploading…' : 'Upload Document'}</Button>}>
-        {trip.documents === null ? <span className="tk-meta">—</span> : trip.documents.length === 0 ? <EmptyState icon="file-text" title="No documents yet" description="Upload waybills, delivery notes and receipts for this trip." /> : (
+      <SectionCard title="Trip Documents" count={trip.documents?.length} action={<Button size="sm" icon="upload" disabled={!!uploadingName} onClick={() => upload()}>{uploadingName ? 'Uploading…' : 'Upload Document'}</Button>}>
+        {trip.documents === null ? <NotAvailable /> : trip.documents.length === 0 ? <EmptyState icon="file-text" title="No documents yet" description="Upload waybills, delivery notes and receipts for this trip." /> : (
           <div className={styles.docRows}>
             {trip.documents.map((doc, index) => (
               <div key={doc.id ?? `${doc.name}-${index}`}>
                 <span className={styles.docIcon} data-kind={doc.status === 'Uploaded' ? doc.kind : 'pending'}><Icon name="file-text" size={18} /></span>
-                <span className={styles.docMain}><strong>{doc.name}</strong><small>{doc.uploadedOn !== '—' ? `Uploaded • ${doc.uploadedOn}${doc.size ? ` · ${doc.size}` : ''}` : '—'}</small></span>
+                <span className={styles.docMain}><strong>{doc.name}</strong><small>{doc.uploadedOn !== '—' ? `Uploaded • ${doc.uploadedOn}${doc.size ? ` · ${doc.size}` : ''}` : <NotAvailable />}</small></span>
                 <Badge tone={doc.status === 'Uploaded' ? 'success' : doc.status === '—' ? 'neutral' : 'warning'}>{doc.status}</Badge>
                 {doc.url || doc.status === 'Uploaded' || doc.uploadable === false
                   ? <IconButton icon="download" tone="outline" size={32} label={`Download ${doc.name}`} disabled={!doc.url} onClick={() => downloadDocument(doc, onToast)} />
@@ -225,7 +226,7 @@ function DocumentsSection({ trip, job, onToast }) {
       {(job.documents === null || job.documents.length > 0) && (
         <SectionCard title="Shared by Forwarder" description="Job-level documents that apply to every trip on this job.">
           <div className={styles.docRows}>
-            {job.documents === null ? <span className="tk-meta">—</span> : job.documents.map((doc, index) => (
+            {job.documents === null ? <NotAvailable /> : job.documents.map((doc, index) => (
               <div key={doc.id ?? `${doc.name}-${index}`}>
                 <span className={styles.docIcon}><Icon name="file-text" size={18} /></span>
                 <span className={styles.docMain}><strong>{doc.name}</strong><small>{doc.size}</small></span>
@@ -262,11 +263,11 @@ function CostsSection({ trip, job, onToast }) {
     <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
       <div className={styles.costStats}>
         <StatCard icon="banknote" tint="green" label="Trip Revenue" value={amountLabel(revenue)} caption="Agreed rate for this truck" />
-        <StatCard icon="receipt" tint="amber" label="Total Costs" value={amountLabel(total)} caption={`${trip.costs?.length ?? '—'} entries`} />
-        <StatCard icon="trending-up" tint={margin == null || margin >= 0 ? 'blue' : 'red'} label="Net Margin" value={amountLabel(margin)} caption={`${trip.marginPercent != null ? `${trip.marginPercent}% of revenue` : '—'}${trip.marginFinal === false ? ' · Not final' : ''}`} />
+        <StatCard icon="receipt" tint="amber" label="Total Costs" value={amountLabel(total)} caption={when(trip.costs?.length, (n) => `${n} entries`)} />
+        <StatCard icon="trending-up" tint={margin == null || margin >= 0 ? 'blue' : 'red'} label="Net Margin" value={amountLabel(margin)} caption={[trip.marginPercent != null ? `${trip.marginPercent}% of revenue` : null, trip.marginFinal === false ? 'Not final' : null].filter(Boolean).join(' · ') || undefined} />
       </div>
       <SectionCard title="Trip Costs" pad="none">
-        {trip.costs === null ? <span className="tk-meta">—</span> : trip.costs.length === 0 ? <div style={{ padding: 24 }}><EmptyState icon="receipt" title="No costs logged" description="Log fuel, tolls, allowances and other trip expenses." /></div> : (
+        {trip.costs === null ? <NotAvailable /> : trip.costs.length === 0 ? <div style={{ padding: 24 }}><EmptyState icon="receipt" title="No costs logged" description="Log fuel, tolls, allowances and other trip expenses." /></div> : (
           <DataTable rows={trip.costs} rowKey={(c) => c.id} columns={[
             { key: 'category', header: 'Category', render: (c) => <strong style={{ color: 'var(--tk-ink-900)' }}>{c.category}</strong> },
             { key: 'description', header: 'Description', render: (c) => c.description || '—' },
@@ -308,7 +309,7 @@ function CommunicationSection({ trip, onToast }) {
   }
   return (
     <SectionCard title="Communication" description={`Private messages between your company and ${driverName} about ${trip.number}. Forwarders can’t see or join this conversation.`}>
-      {isFetching && !messages ? <SkeletonRow variant="list" rows={3} /> : messageError && !messages ? <EmptyState icon="messages-square" title={getApiErrorMessage(messageError)} /> : messages === undefined ? <span className="tk-meta">—</span> : messages.length === 0 ? <EmptyState icon="messages-square" title="No messages yet" description="Start the conversation with your driver." /> : (
+      {isFetching && !messages ? <SkeletonRow variant="list" rows={3} /> : messageError && !messages ? <LoadError icon="messages-square" what="messages" error={messageError} /> : messages === undefined ? <NotAvailable /> : messages.length === 0 ? <EmptyState icon="messages-square" title="No messages yet" description="Start the conversation with your driver." /> : (
         <div>
           {messages.map((m, i) => (
             <MessageBubble key={m.id ?? i} author={m.author} role={m.role} roleTone={m.role === 'Driver' ? 'orange' : 'blue'} time={m.time}>
@@ -356,7 +357,7 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
   const [cancelOpen, setCancelOpen] = useState(false);
   const [podOpen, setPodOpen] = useState(false);
   const [offloadingOpen, setOffloadingOpen] = useState(false);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   if (isFetching && !trip) return (
@@ -372,10 +373,10 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
         <PageHeader title={notFound ? 'Trip not found' : 'Couldn’t load this trip'} crumbs={[{ label: 'My Trips', onClick: () => navigate('/trips') }, tripId]} />
-        <EmptyState icon="route" title={notFound ? 'This trip could not be found' : getApiErrorMessage(error)}
-          action={notFound
-            ? <Button variant="outline" onClick={() => navigate('/trips')}>Back to My Trips</Button>
-            : <Button variant="outline" icon="refresh-cw" onClick={() => refetch()}>Try Again</Button>} />
+        {notFound
+          ? <EmptyState icon="route" title="This trip could not be found"
+              action={<Button variant="outline" onClick={() => navigate('/trips')}>Back to My Trips</Button>} />
+          : <LoadError icon="route" what="this trip" error={error} onRetry={() => refetch()} />}
       </div>
     );
   }
@@ -435,13 +436,13 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
       <DriverCard trip={trip} />
       <TruckCard trip={trip} truck={truck} onToast={showToast} />
       {section === 'overview' && (
-        <SectionCard title="Trip Documents" action={<button type="button" className={styles.link} onClick={() => navigate(sectionHref('documents'))}>View All ({trip.documents?.length ?? '—'})</button>}>
-          {trip.documents === null ? <span className="tk-meta">—</span> : trip.documents.length === 0 ? <span className="tk-meta">No documents yet.</span> : (
+        <SectionCard title="Trip Documents" action={<button type="button" className={styles.link} onClick={() => navigate(sectionHref('documents'))}>View All{trip.documents?.length != null ? ` (${trip.documents.length})` : ''}</button>}>
+          {trip.documents === null ? <NotAvailable /> : trip.documents.length === 0 ? <span className="tk-meta">No documents yet.</span> : (
             <div className={styles.docMini}>
               {trip.documents.slice(0, 5).map((doc, index) => (
                 <div key={doc.id ?? `${doc.name}-${index}`}>
                   <span className={styles.docIcon} data-kind={doc.status === 'Uploaded' ? doc.kind : 'pending'}><Icon name="file-text" size={16} /></span>
-                  <span className={styles.docMain}><strong>{doc.name}</strong><small>{doc.uploadedOn !== '—' ? `Uploaded • ${doc.uploadedOn}` : '—'}</small></span>
+                  <span className={styles.docMain}><strong>{doc.name}</strong><small>{doc.uploadedOn !== '—' ? `Uploaded • ${doc.uploadedOn}` : <NotAvailable />}</small></span>
                   <IconButton icon="download" tone="outline" size={28} label={`Download ${doc.name}`} disabled={!doc.url} onClick={() => downloadDocument(doc, showToast)} />
                 </div>
               ))}
@@ -482,13 +483,14 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
                 <SplitButton
                   onAction={() => (next ? setStatus(next) : setStatusMenu((v) => !v))}
                   onToggle={() => setStatusMenu((v) => !v)}
+                  expanded={statusMenu} toggleLabel="More status options"
                   style={{ minWidth: 220 }}
                 >
                   {next ? ['Submit Proof of Delivery', 'Start Offloading'].includes(next) ? next : `Mark as ${next}` : 'Update Status'}
                 </SplitButton>
                 {statusMenu && (
-                  <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 30 }}>
-                    <DropdownMenu width={230} items={[
+                  <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 'var(--tk-z-dropdown)' }}>
+                    <DropdownMenu width={230} label="Update status" onClose={() => setStatusMenu(false)} items={[
                       { section: 'Update Status' },
                       // Only moves the API accepts from the current wire status. Completion releases
                       // the final payment after the forwarder confirms, so it is never offered here.
@@ -538,7 +540,7 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
                       <span className={styles.currentIcon}><Icon name={trip.status === 'Cancelled' ? 'ban' : trip.status === 'Completed' ? 'circle-check' : 'truck'} size={22} /></span>
                       <span>
                         <strong>{trip.status}</strong>
-                        <small>{trip.timeline?.find((t) => t.state === 'active')?.detail ?? '—'}</small>
+                        <small>{orNA(trip.timeline?.find((t) => t.state === 'active')?.detail)}</small>
                         <small>Last location update: {trip.lastUpdated}</small>
                       </span>
                     </div>
@@ -553,7 +555,7 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
                     <div><dt>Weight</dt><dd>{weightLabel(job.weightKg)}</dd></div>
                     <div><dt>Quantity</dt><dd>{job.quantity}</dd></div>
                     <div><dt>Cargo Value</dt><dd>{amountLabel(job.cargoValue)}</dd></div>
-                    <div><dt>Special Instructions</dt><dd>{job.specialInstructions || '—'}</dd></div>
+                    <div><dt>Special Instructions</dt><dd>{job.specialInstructions || <NotAvailable />}</dd></div>
                   </dl>
                 </SectionCard>
                 <SectionCard title="Locations">
@@ -630,7 +632,6 @@ export function TripDetail({ section = 'overview', tripId: explicitTripId }: { s
         }}
       />
       {confirmDialog}
-      <Toast message={toast} />
     </div>
   );
 }

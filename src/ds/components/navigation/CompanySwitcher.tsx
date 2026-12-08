@@ -42,7 +42,7 @@ export function CompanySwitcher({ company, companies = [], collapsed, onSelect, 
           cursor: canSwitch ? 'pointer' : 'default', justifyContent: collapsed ? 'center' : 'flex-start',
         }}
       >
-        <Avatar name={company.name} square size={32} tone="var(--tk-navy)" />
+        <Avatar name={company.name} square size={32} tone="var(--tk-blue-solid)" />
         {!collapsed && (
           <>
             <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
@@ -59,7 +59,7 @@ export function CompanySwitcher({ company, companies = [], collapsed, onSelect, 
         )}
       </button>
       {open && canSwitch && (
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 'calc(100% + 6px)', zIndex: 100 }}>
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 'calc(100% + 6px)', zIndex: 'var(--tk-z-dropdown)' }}>
           <DropdownMenu
             width={260}
             items={[

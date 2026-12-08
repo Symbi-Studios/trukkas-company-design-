@@ -12,7 +12,7 @@ export interface AvatarProps {
   style?: React.CSSProperties;
 }
 
-const PALETTE = ['var(--tk-blue)', 'var(--tk-purple)', 'var(--tk-success)', 'var(--tk-orange)', 'var(--tk-teal)', 'var(--tk-navy)'];
+const PALETTE = ['var(--tk-blue-solid)', 'var(--tk-purple)', 'var(--tk-success)', 'var(--tk-orange)', 'var(--tk-teal)'];
 
 export function Avatar({ name = '', src, size = 36, square = false, tone, style }: AvatarProps) {
   const words = name.split(/\s+/).filter(Boolean);

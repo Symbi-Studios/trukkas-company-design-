@@ -1,15 +1,8 @@
 import React from 'react';
 
-/** Uppercase group heading: OPERATIONS, FLEET, CARGO, PARTNERS, FINANCE,
- *  COMPLIANCE, INTELLIGENCE, ADMINISTRATION, SUPPORT SYSTEM. */
+/** Group heading in the sidebar: Operations, Finance… Small and muted, so the rows under it carry the weight. */
 export function SidebarSectionLabel({ children, style }: SidebarSectionLabelProps) {
-  return (
-    <div style={{
-      padding: '18px 12px 6px',
-      font: '600 11px/14px var(--tk-font-sans)', letterSpacing: '0.6px', textTransform: 'uppercase',
-      color: 'var(--tk-blue)', ...style,
-    }}>{children}</div>
-  );
+  return <div className="tk-nav-section" style={style}>{children}</div>;
 }
 
 export interface SidebarSectionLabelProps {

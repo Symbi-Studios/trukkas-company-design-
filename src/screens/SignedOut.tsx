@@ -14,7 +14,7 @@ export function SignedOut() {
 
   return (
     <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 24,
-                   background: 'linear-gradient(145deg, var(--tk-surface-page), var(--tk-blue-soft))' }}>
+                   background: 'var(--tk-surface-page)' }}>
       <Card style={{ width: 'min(100%, 420px)', display: 'grid', justifyItems: 'center', gap: 18, padding: 32, textAlign: 'center' }}>
         <Logo />
         <span style={{ width: 52, height: 52, display: 'grid', placeItems: 'center', borderRadius: 999,

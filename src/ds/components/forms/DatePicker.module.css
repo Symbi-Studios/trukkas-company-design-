@@ -24,7 +24,7 @@
 .hint { color: var(--tk-ink-400); font: 400 12px/18px var(--tk-font-sans); }
 .hint[data-error='true'] { color: var(--tk-danger); }
 .popup {
-  position: fixed; z-index: 210; box-sizing: border-box; width: 320px;
+  position: fixed; z-index: var(--tk-z-popover); box-sizing: border-box; width: 320px;
   padding: 14px; border: 1px solid var(--tk-line); border-radius: var(--tk-r-lg);
   background: var(--tk-surface, #fff); box-shadow: var(--tk-shadow-menu);
   overflow: auto; overscroll-behavior: contain; color: var(--tk-ink-900);
@@ -54,7 +54,7 @@
 .day[aria-disabled='true']:hover { background: transparent; color: var(--tk-ink-300); }
 .day:hover:not(:disabled), .period:hover:not(:disabled) { background: var(--tk-blue-soft); color: var(--tk-blue); }
 .day[data-today='true'] { border-color: var(--tk-blue); color: var(--tk-blue); }
-.day[aria-selected='true'], .period[aria-pressed='true'] { background: var(--tk-blue); color: #fff; }
+.day[aria-selected='true'], .period[aria-pressed='true'] { background: var(--tk-blue-solid); color: var(--tk-on-solid); }
 .day[aria-selected='true']:hover, .period[aria-pressed='true']:hover { background: var(--tk-blue-hover); color: #fff; }
 .periods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .period { height: 48px; }

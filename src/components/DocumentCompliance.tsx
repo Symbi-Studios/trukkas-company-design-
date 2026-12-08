@@ -1,6 +1,6 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, Icon, Modal, ProgressBar, SectionCard, Select, Tag, TextField } from '../ds';
+import { Badge, Button, Icon, Modal, ProgressBar, SectionCard, Select, Tag, TextField, NotAvailable } from '../ds';
 import { createDocument } from '../mock/api';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { complianceFor, documentStatusTone, maskNumber } from '../domain/documents';
@@ -23,10 +23,10 @@ export function ComplianceChecklist({ title, description, requirements, docs, on
   return (
     <SectionCard
       title={title} description={description} style={style}
-      action={action || <Badge tone={summary.complete ? 'success' : 'warning'} dot>{summaryUnavailable ? '—' : summary.complete ? 'Compliant' : 'Action needed'}</Badge>}
+      action={action || (summaryUnavailable ? <NotAvailable /> : <Badge tone={summary.complete ? 'success' : 'warning'} dot>{summary.complete ? 'Compliant' : 'Action needed'}</Badge>)}
     >
       <ProgressBar
-        value={summaryUnavailable ? 0 : pct} height={8} label="Required documents" caption={summaryUnavailable ? '—' : `${summary.requiredMet} of ${summary.requiredTotal}`}
+        value={summaryUnavailable ? 0 : pct} height={8} label="Required documents" caption={summaryUnavailable ? 'Not available' : `${summary.requiredMet} of ${summary.requiredTotal}`}
         color={summary.complete ? 'var(--tk-success)' : 'var(--tk-warning)'}
       />
       <ul className={styles.rows}>
@@ -43,11 +43,11 @@ export function ComplianceChecklist({ title, description, requirements, docs, on
                 </span>
                 <small>
                   {doc
-                    ? [doc.number && `${req.number || 'No.'}: ${doc.number}`, req.file !== false && doc.name, doc.expiryDate && doc.expiryDate !== '—' && `Expires ${doc.expiryDate}`, `Uploaded ${doc.uploadedOn}`].filter(Boolean).join(' · ')
+                    ? [doc.number && doc.number !== '—' && `${req.number || 'No.'}: ${doc.number}`, req.file !== false && doc.name, doc.expiryDate && doc.expiryDate !== '—' && `Expires ${doc.expiryDate}`, doc.uploadedOn && doc.uploadedOn !== '—' && `Uploaded ${doc.uploadedOn}`].filter(Boolean).join(' · ')
                     : req.hint || 'Not uploaded yet.'}
                 </small>
               </span>
-              <Badge tone={tone}>{unavailable || unavailableTypes.includes(req.type) ? '—' : status}</Badge>
+              {unavailable || unavailableTypes.includes(req.type) ? <NotAvailable /> : <Badge tone={tone}>{status}</Badge>}
               <span className={styles.actions}>
                 {doc && onOpen && <Button size="sm" variant="outline" icon="eye" onClick={() => onOpen(doc)}>View</Button>}
                 {onUpload && (

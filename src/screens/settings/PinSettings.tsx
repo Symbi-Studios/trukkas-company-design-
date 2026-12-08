@@ -1,7 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Badge, Banner, Button, EmptyState, Icon, SectionCard, SkeletonRow } from '../../ds';
+import { Badge, Banner, Button, EmptyState, Icon, SectionCard, SkeletonRow, NotAvailable } from '../../ds';
 import { useGetOnboardingSecurityQuery } from '../../store/features/auth/onboardingApi';
 import { useGetMyProfileAccessQuery } from '../../store/features/profile/profileApi';
 import { useSaveSettingsPinMutation, useRequestSettingsPinResetMutation, useResetSettingsPinMutation } from '../../store/features/settings/settingsApi';
@@ -9,6 +9,7 @@ import { getApiErrorMessage } from '../../store/api/getApiErrorMessage';
 import { PIN_LENGTH, PIN_PROTECTED_ACTIONS, maskPhone, pinProblem } from '../../domain/security';
 import { CodeInput } from '../../components/SecurityInputs';
 import styles from './Settings.module.css';
+import { LoadError } from '../../components/LoadError';
 
 /** Create a PIN, change it with the current PIN, or reset it with an SMS code. */
 export function PinForm({ mode, phone, onDone, savePin, sendResetCode, disabled = false, loadError = '' }) {
@@ -118,7 +119,7 @@ export function PinSettings({ onToast }) {
     <>
       <SectionCard title="Transaction PIN" description="A 4-digit PIN that approves money movement from your account."
         action={<Badge tone={pin.set ? (locked === null ? 'neutral' : locked ? 'danger' : 'success') : 'warning'} dot>{pin.set === null || (pin.set && locked === null) ? '—' : pin.set ? (locked ? 'Locked' : 'Active') : 'Not set'}</Badge>}>
-        {isLoading ? <SkeletonRow variant="security" /> : error ? <EmptyState icon="lock" title={getApiErrorMessage(error)} /> : pin.set === null && <span className="tk-meta">—</span>}
+        {isLoading ? <SkeletonRow variant="security" /> : error ? <LoadError icon="lock" what="your PIN status" error={error} /> : pin.set === null && <NotAvailable />}
         {locked && <Banner tone="danger" title="PIN temporarily locked">Too many wrong attempts. Wait 15 minutes or reset your PIN below.</Banner>}
         {!isLoading && pin.set && !activeMode && (
           <div className={styles.row}>
@@ -144,7 +145,7 @@ export function PinSettings({ onToast }) {
           <div key={a.key} className={styles.row}>
             <span className={styles.iconTile}><Icon name={a.icon} size={18} /></span>
             <span className={styles.rowMain}><strong>{a.label}</strong></span>
-            <Badge tone="neutral">{typeof pin.requirements?.[a.key] === 'boolean' ? pin.requirements[a.key] ? 'Required' : 'Not required' : '—'}</Badge>
+            {typeof pin.requirements?.[a.key] === 'boolean' ? <Badge tone="neutral">{pin.requirements[a.key] ? 'Required' : 'Not required'}</Badge> : <NotAvailable />}
           </div>
         ))}
         <p className={styles.hint}>Trukkas staff will never ask for your PIN.</p>

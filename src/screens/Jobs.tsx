@@ -1,12 +1,11 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '../router';
 import {
   Avatar, Badge, Button, Card, Checkbox, DatePicker, EmptyState, Icon, IconButton, LabelValue, Modal, PageHeader,
-  Pagination, Select, SkeletonRow, Tabs,
-} from '../ds';
+  Pagination, Select, SkeletonRow, Tabs, NotAvailable, orNA } from '../ds';
 import { syncTopBarSearch } from '../pageSearch';
 import { useGetAvailableJobsQuery, useGetJobDetailQuery, useSetJobDeclinedMutation, useSetSavedJobMutation } from '../store/features/jobs/jobsApi';
 import { emptyPoster } from '../store/features/jobs/jobContracts';
@@ -17,9 +16,10 @@ import { formatNaira } from '../mock/format';
 import { CargoThumb } from '../components/CargoThumb';
 import { BidForm } from '../components/BidForm';
 import { RouteMap } from '../components/RouteMap';
-import { Toast, copyLink, useToast } from '../components/Toast';
+import { copyLink, useToast } from '../components/Toast';
 import styles from './Jobs.module.css';
 import { monthValue } from '../ds/components/forms/datePickerDates';
+import { LoadError } from '../components/LoadError';
 
 const EMPTY_FILTERS = { from: '', to: '', cargo: '', jobType: '', month: '', weight: '', savedOnly: false, multiTruck: false };
 const WEIGHTS = [
@@ -38,21 +38,16 @@ const time = (date) => new Date(date).getTime() || 0;
 const matchesCategory = (job, category) => job.categories ? job.categories.includes(category) : job.category === category;
 
 function FilterField({ label, icon, value, onChange, options, placeholder }) {
+  const id = useId();
   return (
-    <label className={styles.filterField}>
+    <div className={styles.filterField}>
       {icon && <Icon name={icon} size={17} color="var(--tk-ink-400)" />}
       <span className={styles.filterCopy}>
-        <span>{label}</span>
-        <select value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">{placeholder}</option>
-          {options.map((o) => {
-            const v = typeof o === 'string' ? o : o.value;
-            return <option key={v} value={v}>{typeof o === 'string' ? o : o.label}</option>;
-          })}
-        </select>
+        <span id={id}>{label}</span>
+        <Select aria-labelledby={id} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
+          options={[{ value: '', label: placeholder }, ...options.map((o) => typeof o === 'string' ? { value: o, label: o } : o)]} />
       </span>
-      <Icon name="chevron-down" size={16} color="var(--tk-ink-400)" />
-    </label>
+    </div>
   );
 }
 
@@ -68,16 +63,17 @@ export function Stars({ rating }) {
 
 function JobRow({ job, selected, saving, onSelect, onOpen, onSave }) {
   return (
+    // The whole row is a mouse target; keyboard and screen-reader users reach the same action
+    // through the title button, so no button sits inside another.
     <div
-      role="button" tabIndex={0}
       className={`${styles.jobRow} ${selected ? styles.jobRowActive : ''}`}
       onClick={() => onSelect(job)}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onSelect(job); } }}
     >
       <CargoThumb category={job.category} width={88} height={70} />
       <div className={styles.jobMain}>
         <div className={styles.jobTitleRow}>
-          <strong>{jobTitle(job)}</strong>
+          <button type="button" className={styles.jobTitle} aria-current={selected || undefined}
+            onClick={(e) => { e.stopPropagation(); onSelect(job); }}>{jobTitle(job)}</button>
           {job.status === 'Quoted' && <Badge tone="info">Bid placed</Badge>}
         </div>
         <div className={styles.route}>
@@ -110,7 +106,7 @@ function JobRow({ job, selected, saving, onSelect, onOpen, onSave }) {
 
 /** Containers or bulk racks on the job, one row each. */
 export function LoadList({ job }) {
-  if (!Array.isArray(job.load)) return <span className="tk-meta">—</span>;
+  if (!Array.isArray(job.load)) return <NotAvailable />;
   if (!job.load.length) return <span className="tk-meta">No containers or racks listed.</span>;
   return (
     <ul className={styles.requirements}>
@@ -199,8 +195,8 @@ function JobInspector({ job, onClose, onBid, onOpen, onShare, onDecline }) {
             <LabelValue label="Verification" value={poster.verified == null ? '—' : poster.verified ? 'Verified' : 'Unverified'} valueTone={poster.verified == null ? undefined : poster.verified ? 'var(--tk-success)' : 'var(--tk-warning)'} />
             <LabelValue label="Rating" value={poster.rating != null ? `${poster.rating} / 5${poster.ratingCount != null ? ` (${poster.ratingCount})` : ''}` : '—'} />
             <LabelValue label="Trust Score" value={job.trustScore != null ? `${job.trustScore} / 100` : '—'} />
-            <LabelValue label="Jobs Posted" value={poster.jobsPosted ?? '—'} />
-            <LabelValue label="Jobs Completed" value={poster.jobsCompleted ?? '—'} />
+            <LabelValue label="Jobs Posted" value={poster.jobsPosted} />
+            <LabelValue label="Jobs Completed" value={poster.jobsCompleted} />
           </div>
         )}
         {tab === 'map' && (
@@ -215,7 +211,7 @@ function JobInspector({ job, onClose, onBid, onOpen, onShare, onDecline }) {
             {poster.verified && <Badge tone="success" dot>Verified</Badge>}
           </span>
           <span className="tk-meta" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <Stars rating={poster.rating} /> {poster.rating ?? '—'} ({poster.jobsPosted ?? '—'} jobs)
+            {poster.rating == null ? <NotAvailable label="No rating yet" /> : <><Stars rating={poster.rating} /> {poster.rating}</>}{poster.jobsPosted != null && ` (${poster.jobsPosted} jobs)`}
           </span>
         </span>
       </div>
@@ -230,7 +226,7 @@ function JobInspector({ job, onClose, onBid, onOpen, onShare, onDecline }) {
 }
 
 export function RequirementList({ items }) {
-  if (!Array.isArray(items)) return <span className="tk-meta">—</span>;
+  if (!Array.isArray(items)) return <NotAvailable />;
   return (
     <ul className={styles.requirements}>
       {items.map((req) => (
@@ -250,7 +246,7 @@ function BidModal({ job, open, onClose, onDone }) {
       description={`${job.number} · ${jobTitle(job)} · ${job.pickupPlace ?? job.origin} → ${job.dropoffPlace ?? job.deliveryAddress ?? job.destination}`}
       footer={<Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>}
     >
-      {isFetching && !detail ? <SkeletonRow variant="detail" /> : error && !detail ? <EmptyState icon="briefcase" title={getApiErrorMessage(error)} /> : detail ? <BidForm job={detail} onDone={onDone} onBusyChange={setBusy} /> : null}
+      {isFetching && !detail ? <SkeletonRow variant="detail" /> : error && !detail ? <LoadError icon="briefcase" what="this job" error={error} /> : detail ? <BidForm job={detail} onDone={onDone} onBusyChange={setBusy} /> : null}
     </Modal>
   );
 }
@@ -299,7 +295,7 @@ export function Jobs() {
   const [selectedId, setSelectedId] = useState(null);
   const [bidJob, setBidJob] = useState(null);
   const [howOpen, setHowOpen] = useState(false);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const saving = useRef(new Set());
   const [savingJobs, setSavingJobs] = useState(new Set());
 
@@ -439,7 +435,7 @@ export function Jobs() {
               }} style={{ width: 170 }} />
             </span>
           </div>
-          {jobsLoading ? <SkeletonRow variant="list" rows={5} style={{ padding: '0 16px' }} /> : jobsError ? <EmptyState icon="briefcase" title={getApiErrorMessage(jobsError)} /> : pageRows.length === 0 ? (
+          {jobsLoading ? <SkeletonRow variant="list" rows={5} style={{ padding: '0 16px' }} /> : jobsError ? <LoadError icon="briefcase" what="jobs" error={jobsError} /> : pageRows.length === 0 ? (
             <div style={{ padding: 40 }}>
               <EmptyState
                 icon="search-x" title={bidsOnly ? 'No open bids' : 'No jobs match your filters'}
@@ -480,7 +476,6 @@ export function Jobs() {
 
       <BidModal job={bidJob} open={!!bidJob} onClose={() => setBidJob(null)} onDone={(message) => { setBidJob(null); showToast(message); }} />
       <HowItWorksModal open={howOpen} onClose={() => setHowOpen(false)} />
-      <Toast message={toast} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import React from "react";
 import { Card } from "./Card";
 import { Icon } from "../../assets/icons/Icon";
 import { Tooltip } from "../feedback/Tooltip";
+import { isMissing } from './NotAvailable';
 
 /** Card with the standard 16/600 title row: optional icon, count, right-hand link or control. */
 export function SectionCard({
@@ -55,7 +56,7 @@ export function SectionCard({
             padding: "8px ",
           }}
         >
-          {count != null && (
+          {!isMissing(count) && (
             <span
               style={{
                 font: "600 12px/1 var(--tk-font-sans)",

@@ -6,6 +6,7 @@ import { categoryLabel, complianceLabel, complianceTone, INELIGIBILITY } from '.
 import { isPendingBackend } from '../store/features/fleet/fleetApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import styles from './MaintenanceCompliance.module.css';
+import { LoadError } from './LoadError';
 
 const km = (value) => value == null ? '—' : `${Math.round(value).toLocaleString('en-NG')} km`;
 export function remainingLabel(req) {
@@ -55,7 +56,7 @@ export function RequirementList({ requirements, error, loading, onSchedule, show
   if (error) {
     return isPendingBackend(error)
       ? <EmptyState icon="hourglass" title="Due dates from Trukkas rules are coming" description="Trukkas is switching on rule-based tracking. Until then, keep scheduling services yourself; overdue scheduled services still block trucks." />
-      : <EmptyState icon="wrench" title={getApiErrorMessage(error)} />;
+      : <LoadError icon="wrench" what="maintenance records" error={error} />;
   }
   if (!requirements?.length) return <EmptyState icon="circle-check" title="Nothing due" description="Every truck is up to date with Trukkas maintenance rules." />;
   return (

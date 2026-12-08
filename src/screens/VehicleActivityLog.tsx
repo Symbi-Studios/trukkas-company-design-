@@ -1,6 +1,6 @@
 'use client';
 
-import { ActivityFeed, EmptyState } from '../ds';
+import { ActivityFeed, EmptyState, NotAvailable } from '../ds';
 import { useFleetVehicle } from '../store/features/fleet/useFleetVehicle';
 import { VehicleDetailFrame } from './VehicleDetailFrame';
 
@@ -16,7 +16,7 @@ export function VehicleActivityLog() {
           text: `${a.title} — ${a.detail}`, time: a.time,
           tone: ({ danger: 'var(--tk-danger)', warning: 'var(--tk-warning)', purple: 'var(--tk-purple)', orange: 'var(--tk-orange)', info: 'var(--tk-blue)', success: 'var(--tk-success)' } as Record<string, string>)[a.tone] || 'var(--tk-blue)',
         }))} />
-      ) : <span className="tk-meta">—</span>}
+      ) : <NotAvailable />}
     </VehicleDetailFrame>
   );
 }

@@ -1,0 +1,94 @@
+/* App toast: a compact inverted chip, bottom right, newest nearest the edge. */
+.tk-toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: var(--tk-z-toast);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.tk-toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 10px 8px 10px 14px;
+  overflow: hidden;
+  border-radius: var(--tk-r-md);
+  background: var(--tk-navy);
+  color: var(--tk-ink-on-navy);
+  box-shadow: var(--tk-shadow-menu);
+  pointer-events: auto;
+  animation: tk-toast-in 180ms var(--tk-ease) both;
+}
+.tk-toast.leaving { animation: tk-toast-out 140ms ease-in both; }
+
+.tk-toast-icon { flex: 0 0 auto; display: grid; place-items: center; color: var(--tk-success); }
+.tk-toast[data-tone="info"] .tk-toast-icon { color: var(--tk-blue-light); }
+.tk-toast-message {
+  flex: 1;
+  min-width: 0;
+  font: 500 13px/18px var(--tk-font-sans);
+  overflow-wrap: anywhere;
+}
+.tk-toast-close {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--tk-r-sm);
+  background: transparent;
+  color: var(--tk-ink-on-navy-dim);
+  cursor: pointer;
+  transition: background-color var(--tk-dur-fast) var(--tk-ease), color var(--tk-dur-fast) var(--tk-ease);
+}
+.tk-toast-close:hover { background: color-mix(in srgb, var(--tk-ink-on-navy) 12%, transparent); color: var(--tk-ink-on-navy); }
+.tk-toast-close:focus-visible { outline: 2px solid var(--tk-blue-light); outline-offset: 1px; }
+
+/* Invisible time-left track: it times the auto-dismiss and pauses while hovered or focused. */
+.tk-toast-timer {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  opacity: 0;
+  animation-name: tk-toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.tk-toast:hover .tk-toast-timer,
+.tk-toast:focus-within .tk-toast-timer { animation-play-state: paused; }
+
+@keyframes tk-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes tk-toast-out {
+  to { opacity: 0; transform: translateY(4px); }
+}
+@keyframes tk-toast-timer {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-toast { animation: tk-fade-in 120ms ease both; }
+  .tk-toast.leaving { animation: tk-toast-fade-out 120ms ease both; }
+}
+@keyframes tk-toast-fade-out { to { opacity: 0; } }
+
+@media (max-width: 639px) {
+  .tk-toast-stack { right: 16px; left: 16px; bottom: 16px; width: auto; align-items: stretch; }
+}
+/* The inverted chip is light in dark mode: use the light-theme greens/blues there. */
+:root[data-theme="dark"] .tk-toast-icon { color: #0f7a35; }
+:root[data-theme="dark"] .tk-toast[data-tone="info"] .tk-toast-icon { color: #0241e8; }
+.tk-toast[data-tone="error"] .tk-toast-icon { color: #ff8a80; }
+:root[data-theme="dark"] .tk-toast[data-tone="error"] .tk-toast-icon { color: #c62828; }

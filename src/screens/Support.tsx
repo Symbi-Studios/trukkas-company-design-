@@ -3,17 +3,18 @@
 
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '../router';
-import { Badge, Button, Card, DataTable, EmptyState, Icon, PageHeader, SkeletonRow } from '../ds';
+import { Badge, Button, Card, DataTable, EmptyState, Icon, PageHeader, SkeletonRow, NotAvailable } from '../ds';
 import { useGetSupportTicketsQuery, useGetSupportGuidesQuery } from '../store/features/support/supportApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { supportTicketHref } from '../domain/supportLinks';
 import { useTopBarSearch } from '../pageSearch';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { SUPPORT_TOPICS } from '../domain/support';
 import { GuideCard } from './HelpGuides';
 import guideStyles from './Guides.module.css';
 import feedbackStyles from './Feedback.module.css';
 import { SendFeedbackDialog } from './SendFeedbackDialog';
+import { LoadError } from '../components/LoadError';
 
 const STATUS_TONE = { Open: 'info', Pending: 'warning', Resolved: 'success' };
 
@@ -25,7 +26,7 @@ export function Support() {
   const navigate = useNavigate();
   const { data, error, isLoading } = useGetSupportTicketsQuery(undefined, { refetchOnMountOrArgChange: true });
   const tickets = data ?? [];
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   useEffect(() => {
     if (pendingFlash) { showToast(pendingFlash); pendingFlash = null; }
   }, [showToast]);
@@ -40,10 +41,10 @@ export function Support() {
 
   return (
     <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
-      <PageHeader title="Support" description={error ? getApiErrorMessage(error) : 'Get help with jobs, payments, fleet, or your account.'} actions={<><Button variant="outline" icon="message-square-heart" onClick={() => setSendingFeedback(true)}>Send feedback</Button><Button icon="plus" onClick={() => navigate('/support/new')}>Contact Support</Button></>} />
+      <PageHeader title="Support" description={'Get help with jobs, payments, fleet, or your account.'} actions={<><Button variant="outline" icon="message-square-heart" onClick={() => setSendingFeedback(true)}>Send feedback</Button><Button icon="plus" onClick={() => navigate('/support/new')}>Contact Support</Button></>} />
       <Card pad="none">
         <h3 className="tk-title" style={{ margin: 0, padding: '16px 16px 0' }}>Your Tickets</h3>
-        {isLoading ? <SkeletonRow columns={5} /> : error ? <EmptyState icon="life-buoy" title={getApiErrorMessage(error)} /> : tickets.length === 0 ? (
+        {isLoading ? <SkeletonRow columns={5} /> : error ? <LoadError icon="life-buoy" what="your tickets" error={error} /> : tickets.length === 0 ? (
           <EmptyState icon="life-buoy" title="No support tickets" description="Reach out to us any time — we usually respond within a few hours." />
         ) : visibleTickets.length === 0 ? (
           <EmptyState icon="search" title="No tickets match your search" />
@@ -72,7 +73,7 @@ export function Support() {
             {SUPPORT_TOPICS.map((t) => (
               <Link key={t.slug} to={`/support/guides?topic=${t.slug}`} className={guideStyles.topicTile}>
                 <span className={guideStyles.topicTileIcon}><Icon name={t.icon} size={17} /></span>
-                <span><strong>{t.label}</strong><small>{guides ? guides.filter((g) => g.topic === t.slug).length : '—'} guides</small></span>
+                <span><strong>{t.label}</strong><small>{guides ? guides.filter((g) => g.topic === t.slug).length : <NotAvailable />} guides</small></span>
               </Link>
             ))}
           </div>
@@ -97,7 +98,6 @@ export function Support() {
         </div>
       </Card>
       {sendingFeedback && <SendFeedbackDialog onClose={() => setSendingFeedback(false)} onSent={() => showToast('Thanks, your feedback was sent.')} />}
-      <Toast message={toast} />
     </div>
   );
 }

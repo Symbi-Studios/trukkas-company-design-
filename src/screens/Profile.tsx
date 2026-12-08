@@ -5,7 +5,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import { useNavigate } from '../router';
-import { Avatar, Badge, Button, Card, DataTable, EmptyState, Icon, Modal, PageHeader, SectionCard, Select, SkeletonRow, Textarea, TextField } from '../ds';
+import { Avatar, Badge, Button, Card, DataTable, EmptyState, Icon, Modal, PageHeader, SectionCard, Select, SkeletonRow, Textarea, TextField, orNA, NotAvailable, ValueLoading } from '../ds';
 import {
   EMPTY_PROFILE, isProfileContactValid, useGetMyProfileQuery, useGetMyProfileAccessQuery, useGetMyProfileLoginHistoryQuery,
   useUpdateMyProfileMutation, useUploadMyProfilePhotoMutation,
@@ -17,8 +17,9 @@ import { useGetOnboardingSecurityQuery } from '../store/features/auth/onboarding
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { PERMISSION_GROUPS } from '../domain/access';
 import { CodeInput } from '../components/SecurityInputs';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import styles from './settings/Settings.module.css';
+import { LoadError, PageError } from '../components/LoadError';
 
 const TIMEZONES = ['Africa/Lagos (WAT, UTC+1)', 'Africa/Accra (GMT, UTC+0)', 'Africa/Nairobi (EAT, UTC+3)', 'Europe/London (UTC+0/+1)'];
 
@@ -132,7 +133,7 @@ function ProfileContent() {
   const account = useSelector((state) => state.auth.account);
   const { data: profileData, error, isLoading } = useGetMyProfileQuery(undefined, { skip: !account, refetchOnMountOrArgChange: true });
   const { data: securityData, error: securityError } = useGetOnboardingSecurityQuery(undefined, { skip: !account, refetchOnMountOrArgChange: true });
-  const { data: accessData, error: accessError } = useGetMyProfileAccessQuery(undefined, { skip: !account, refetchOnMountOrArgChange: true });
+  const { data: accessData, error: accessError, isLoading: accessLoading } = useGetMyProfileAccessQuery(undefined, { skip: !account, refetchOnMountOrArgChange: true });
   const data = error ? undefined : profileData;
   const security = securityError ? undefined : securityData;
   const access = accessError ? undefined : accessData;
@@ -150,7 +151,7 @@ function ProfileContent() {
   const busy = saving || uploading || removing;
   const [draft, setDraft] = useState(null);
   const [contact, setContact] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const fileInput = useRef(null);
 
   function closeContact() {
@@ -164,7 +165,9 @@ function ProfileContent() {
   }
 
   if (!account) return null;
-  const form = { ...profile, ...draft };
+  // The profile view uses '—' for missing text; editable fields start empty instead (and never save '—').
+  const blank = (value) => (value === '—' ? '' : value);
+  const form = { ...profile, title: blank(profile.title), bio: blank(profile.bio), ...draft };
   const set = (key) => (e) => {
     const value = e.target.value;
     setDraft((previous) => ({ ...previous, [key]: value }));
@@ -202,16 +205,17 @@ function ProfileContent() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="My Profile" description={error || accessError || securityError ? getApiErrorMessage(error || accessError || securityError) : 'Your personal details, sign-in security and access on this company account.'} />
+      <PageHeader title="My Profile" description="Your personal details, sign-in security and access on this company account." />
+      <PageError error={error || accessError || securityError} title="Some of your profile couldn’t load" />
 
       <Card style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
-        <Avatar name={profile.name} src={profile.photoUrl || undefined} size={80} tone="var(--tk-navy)" />
+        <Avatar name={profile.name} src={profile.photoUrl || undefined} size={80} tone="var(--tk-blue-solid)" />
         <span style={{ flex: 1, minWidth: 220, display: 'grid', gap: 4 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <strong style={{ font: '700 22px/28px var(--tk-font-sans)', color: 'var(--tk-ink-900)' }}>{profile.name}</strong>
-            <Badge tone="purple">{access?.roleName ?? '—'}</Badge>
+            {accessLoading ? <ValueLoading width={56} height={20} /> : access?.roleName ? <Badge tone="purple">{access.roleName}</Badge> : <NotAvailable />}
           </span>
-          <span className="tk-meta">{[profile.title, profile.companyName].join(' · ')}</span>
+          <span className="tk-meta">{[profile.title, profile.companyName].filter((part) => part && part !== '—').join(' · ')}</span>
           <span className="tk-meta">Member since {profile.joined}</span>
         </span>
         <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => {
@@ -232,11 +236,11 @@ function ProfileContent() {
               <TextField label="Full Name" value={form.name} onChange={set('name')} />
               <TextField label="Job Title" value={form.title} onChange={set('title')} placeholder="e.g. Managing Director" />
               <div>
-                <TextField label="Email Address" value={profile.email} disabled suffix={profile.emailVerified === null ? '—' : profile.emailVerified ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Unverified</Badge>} />
+                <TextField label="Email Address" value={profile.email} disabled suffix={profile.emailVerified === null ? <NotAvailable /> : profile.emailVerified ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Unverified</Badge>} />
                 <button type="button" disabled={busy || !data || !canEdit} className={styles.hint} style={{ border: 0, background: 'none', padding: 0, marginTop: 6, color: 'var(--tk-blue)', cursor: 'pointer', fontWeight: 600 }} onClick={() => setContact('email')}>Change email</button>
               </div>
               <div>
-                <TextField label="Phone Number" value={profile.phone} disabled suffix={profile.phoneVerified === null ? '—' : profile.phoneVerified ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Unverified</Badge>} />
+                <TextField label="Phone Number" value={profile.phone} disabled suffix={profile.phoneVerified === null ? <NotAvailable /> : profile.phoneVerified ? <Badge tone="success">Verified</Badge> : <Badge tone="warning">Unverified</Badge>} />
                 <button type="button" disabled={busy || !data || !canEdit} className={styles.hint} style={{ border: 0, background: 'none', padding: 0, marginTop: 6, color: 'var(--tk-blue)', cursor: 'pointer', fontWeight: 600 }} onClick={() => setContact('phone')}>Change phone</button>
               </div>
               <div className={styles.full}><Textarea label="Short Bio (optional)" rows={2} maxLength={200} value={form.bio || ''} onChange={set('bio')} /></div>
@@ -250,7 +254,7 @@ function ProfileContent() {
           </SectionCard>
 
           <SectionCard title="Recent Sign-in Activity" pad="none">
-            {historyLoading ? <SkeletonRow columns={4} /> : historyError ? <EmptyState icon="clock" title={getApiErrorMessage(historyError)} /> : <DataTable rows={loginHistory ?? []} rowKey={(r, i) => r.id ?? r.time + i} columns={[
+            {historyLoading ? <SkeletonRow columns={4} /> : historyError ? <LoadError icon="clock" what="login history" error={historyError} compact /> : <DataTable rows={loginHistory ?? []} rowKey={(r, i) => r.id ?? r.time + i} columns={[
               { key: 'time', header: 'When', render: (r) => r.time },
               { key: 'device', header: 'Device', render: (r) => r.device },
               { key: 'location', header: 'Location', render: (r) => r.location },
@@ -262,9 +266,9 @@ function ProfileContent() {
         <aside className={styles.content}>
           <SectionCard title="Account Security">
             {[
-              { icon: 'key-round', label: 'Password', value: security?.passwordUpdatedOn && security.passwordUpdatedOn !== '—' ? `Changed ${security.passwordUpdatedOn}` : '—', ok: security?.passwordUpdatedOn && security.passwordUpdatedOn !== '—', tab: 'security' },
-              { icon: 'shield-check', label: 'Two-factor authentication', value: security?.twoFactor?.enabled === true ? `On · ${security.twoFactor.method ?? '—'}` : security?.twoFactor?.enabled === false ? 'Off' : '—', ok: security?.twoFactor?.enabled, disabled: security?.twoFactor?.available === false, tab: 'security' },
-              { icon: 'lock-keyhole', label: 'Transaction PIN', value: security?.pin?.set === true ? `Set · ${security.pin.updatedOn ?? '—'}` : security?.pin?.set === false ? 'Not set' : '—', ok: security?.pin?.set, tab: 'pin' },
+              { icon: 'key-round', label: 'Password', value: security?.passwordUpdatedOn && security.passwordUpdatedOn !== '—' ? `Changed ${security.passwordUpdatedOn}` : 'Not available', ok: security?.passwordUpdatedOn && security.passwordUpdatedOn !== '—', tab: 'security' },
+              { icon: 'shield-check', label: 'Two-factor authentication', value: security?.twoFactor?.enabled === true ? (security.twoFactor.method ? `On · ${security.twoFactor.method}` : 'On') : security?.twoFactor?.enabled === false ? 'Off' : 'Not available', ok: security?.twoFactor?.enabled, disabled: security?.twoFactor?.available === false, tab: 'security' },
+              { icon: 'lock-keyhole', label: 'Transaction PIN', value: security?.pin?.set === true ? (security.pin.updatedOn && security.pin.updatedOn !== '—' ? `Set · ${security.pin.updatedOn}` : 'Set') : security?.pin?.set === false ? 'Not set' : 'Not available', ok: security?.pin?.set, tab: 'pin' },
             ].map((item) => (
               <button key={item.label} type="button" disabled={item.disabled} className={styles.row} onClick={() => navigate(`/company-settings?tab=${item.tab}`)}
                 style={{ width: '100%', background: 'none', border: 0, borderTop: '1px solid var(--tk-line)', cursor: 'pointer', textAlign: 'left' }}>
@@ -274,13 +278,13 @@ function ProfileContent() {
               </button>
             ))}
           </SectionCard>
-          <SectionCard title="Your Access" description={access?.roleDescription ?? '—'}>
-            {PERMISSION_GROUPS.map((g) => {
+          <SectionCard title="Your Access" description={accessLoading ? <ValueLoading width={160} /> : orNA(access?.roleDescription)}>
+            {accessLoading ? <SkeletonRow variant="list" rows={4} /> : PERMISSION_GROUPS.map((g) => {
               const group = access?.groups[g.group];
               return (
                 <div key={g.group} className={styles.row}>
                   <span className={styles.iconTile} data-tone={group?.granted ? 'green' : 'neutral'}><Icon name={g.icon} size={16} /></span>
-                  <span className={styles.rowMain}><strong>{g.group}</strong><small>{group?.value ?? '—'}</small></span>
+                  <span className={styles.rowMain}><strong>{g.group}</strong><small>{orNA(group?.value)}</small></span>
                 </div>
               );
             })}
@@ -296,7 +300,6 @@ function ProfileContent() {
           }
           const ch = contact; closeContact(); showToast(verified ? (ch ?? verificationChannel) === 'phone' ? 'Phone number verified.' : 'Email verified.' : ch === 'email' ? 'Email updated.' : 'Phone number updated.');
         }} />
-      <Toast message={toast} />
     </div>
   );
 }

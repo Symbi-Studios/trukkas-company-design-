@@ -144,7 +144,7 @@ export function Select({ label, options = [], value, onChange, placeholder = 'Se
       </button>
       {open && createPortal(
         <div ref={menu} id={`${id}-listbox`} role="listbox" className={styles.menu} style={position}
-          aria-labelledby={label ? `${id}-label` : undefined} aria-label={!label ? rest['aria-label'] || placeholder : undefined}
+          aria-labelledby={label ? `${id}-label` : rest['aria-labelledby']} aria-label={!label && !rest['aria-labelledby'] ? rest['aria-label'] || placeholder : undefined}
           onMouseDown={(event) => event.preventDefault()}>
           {items.length ? items.map((item, index) => (
             <div key={item.value} id={`${id}-option-${index}`} role="option" className={styles.option}

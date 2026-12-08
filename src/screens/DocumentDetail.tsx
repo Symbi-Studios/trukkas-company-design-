@@ -2,12 +2,13 @@
 
 import { useRef, useState } from 'react';
 import { useNavigate, useParams } from '../router';
-import { Badge, Button, Card, EmptyState, LabelValue, Modal, PageHeader, SkeletonRow, TextField } from '../ds';
+import { Badge, Button, Card, EmptyState, LabelValue, Modal, PageHeader, SkeletonRow, TextField, orNA } from '../ds';
 import { useGetDocumentCompanyQuery, useGetDocumentDetailQuery, useRenewComplianceDocumentMutation } from '../store/features/documents/documentsApi';
 import { COMPANY_DOCUMENT_REQUIREMENTS, validDate } from '../store/features/documents/documentContracts';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { REQUIREMENTS_BY_OWNER, documentStatusTone } from '../domain/documents';
 import { documentOwnerHref } from '../domain/documentLinks';
+import { LoadError } from '../components/LoadError';
 
 const OWNER_LABEL = { company: 'Company', vehicle: 'Vehicle', driver: 'Driver' };
 
@@ -24,7 +25,7 @@ export function DocumentDetail({ documentId: queryId, ownerType: queryOwnerType 
   const [renewError, setRenewError] = useState('');
 
   if (isLoading) return <SkeletonRow variant="detail" />;
-  if (error) return <EmptyState icon="file-text" title={getApiErrorMessage(error)} action={<Button variant="outline" onClick={() => navigate('/documents')}>Back to Documents</Button>} />;
+  if (error) return <LoadError icon="file-text" what="this document" error={error} />;
 
   if (!document_) {
     return (
@@ -71,7 +72,7 @@ export function DocumentDetail({ documentId: queryId, ownerType: queryOwnerType 
       <Card>
         <LabelValue label={OWNER_LABEL[ownerType]} value={ownerName} />
         <LabelValue label="Document Type" value={requirement?.label || document_.type} />
-        {(requirement?.number || document_.number && document_.number !== '—') && <LabelValue label={requirement?.number || 'Number'} value={document_.number ?? '—'} />}
+        {(requirement?.number || document_.number && document_.number !== '—') && <LabelValue label={requirement?.number || 'Number'} value={document_.number} />}
         <LabelValue label="Expiry Date" value={document_.expiryDate || '—'} />
         <LabelValue label="Uploaded On" value={document_.uploadedOn} />
         <LabelValue label="File Size" value={document_.fileSize} />

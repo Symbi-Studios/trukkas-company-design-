@@ -7,7 +7,7 @@ import { Link, useNavigate } from '../router';
 import { Badge, Button, Card, EmptyState, Icon, PageHeader, SkeletonRow } from '../ds';
 import { useGetMyFeedbackQuery } from '../store/features/feedback/feedbackApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { SendFeedbackDialog } from './SendFeedbackDialog';
 import styles from './Feedback.module.css';
 
@@ -27,7 +27,7 @@ export function Feedback() {
     if (params.get('send') === '1') navigate('/support/feedback', { replace: true });
   };
   const [openId, setOpenId] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const items = data ?? [];
 
   return (
@@ -66,7 +66,6 @@ export function Feedback() {
       </Card>
       <p className="tk-meta" style={{ margin: 0 }}>Need help with a job, payment or your account? <Link to="/support/new">Contact support</Link>.</p>
       {sending && <SendFeedbackDialog onClose={closeDialog} onSent={() => showToast('Thanks, your feedback was sent.')} />}
-      <Toast message={toast} />
     </div>
   );
 }

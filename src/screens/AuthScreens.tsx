@@ -20,13 +20,13 @@ import { CodeInput } from '../components/SecurityInputs';
 import { CompanyAccountModal } from '../components/CompanyAccountModal';
 import styles from './AuthScreens.module.css';
 
-export function AuthFrame({ eyebrow, title, description, children }) {
+// `eyebrow` is accepted for older call sites and not shown: the title says where you are.
+export function AuthFrame({ eyebrow: _eyebrow, title, description, children }) {
   return (
     <main className={styles.page}>
       <div className={styles.content}>
         <Logo />
         <Card className={styles.card} style={{ padding: 'clamp(24px, 5vw, 32px)' }}>
-          <p className={styles.eyebrow}>{eyebrow}</p>
           <h1 className={styles.title}>{title}</h1>
           <p className={styles.description}>{description}</p>
           {children}

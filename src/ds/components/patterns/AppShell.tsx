@@ -1,14 +1,19 @@
+'use client';
 import React from 'react';
+import { AlertSlotContext } from '../feedback/AlertSlot';
 
 /** Sidebar + top bar + scrolling content column. Content sits on --tk-surface-page. */
 export function AppShell({ sidebar, topbar, children, rail, mobileNavOpen = false, onMobileNavClose, style }: AppShellProps) {
+  const [alertSlot, setAlertSlot] = React.useState<HTMLElement | null>(null);
   return (
+    <AlertSlotContext.Provider value={alertSlot}>
     <div className="tk-app tk-app-shell" data-mobile-nav-open={mobileNavOpen || undefined} style={{ display: 'flex', height: '100%', minHeight: 640,
                                      background: 'var(--tk-surface-page)', ...style }}>
       <div className="tk-sidebar-slot">{sidebar}</div>
       {mobileNavOpen && <button className="tk-sidebar-scrim" type="button" aria-label="Close navigation" onClick={onMobileNavClose} />}
       <div className="tk-app-column" style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         {topbar}
+        <div className="tk-alert-slot" ref={setAlertSlot} />
         <div className="tk-scroll tk-app-scroll" style={{ flex: 1, overflow: 'auto' }}>
           <div className="tk-page-frame" style={{ display: 'flex', gap: 'var(--tk-grid-gap)', alignItems: 'flex-start',
                         padding: 'var(--tk-page-gutter)' }}>
@@ -25,6 +30,7 @@ export function AppShell({ sidebar, topbar, children, rail, mobileNavOpen = fals
         </div>
       </div>
     </div>
+    </AlertSlotContext.Provider>
   );
 }
 

@@ -5,6 +5,7 @@ import { useNavigate, useParams } from '../router';
 import { Button, Card, Icon, PageHeader, SkeletonRow } from '../ds';
 import { useGetNotificationsQuery, useMarkNotificationReadMutation } from '../store/features/notifications/notificationsApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
+import { PageError } from '../components/LoadError';
 
 export function NotificationDetail() {
   const { notificationId } = useParams();
@@ -45,8 +46,9 @@ export function NotificationDetail() {
       <PageHeader
         crumbs={[{ label: 'Notifications', onClick: () => navigate('/notifications') }, notification.title]}
         title={notification.title}
-        description={actionError ? getApiErrorMessage(actionError) : notification.createdAt}
+        description={notification.createdAt}
       />
+      <PageError error={actionError} onClose={() => setActionError(null)} />
       <Card style={{ display: 'flex', gap: 14 }}>
         <Icon name={notification.icon} size={22} color="var(--tk-blue)" />
         <p style={{ margin: 0, font: '400 14px/22px var(--tk-font-sans)', color: 'var(--tk-ink-700)' }}>{notification.body}</p>

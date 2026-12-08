@@ -5,8 +5,7 @@ import { useRef, useState } from 'react';
 import { useNavigate, useParams } from '../router';
 import {
   Avatar, Badge, Button, Card, DataTable, EmptyState, EntityHeaderCard, Icon, Modal, PageHeader, ProgressBar,
-  SectionCard, SkeletonRow, StatCard, Tabs, Timeline,
-} from '../ds';
+  SectionCard, SkeletonRow, StatCard, Tabs, Timeline, NotAvailable, orNA, isMissing } from '../ds';
 import { useGetCompanyDriverQuery, useGetDriverReviewsQuery, useGetDriverTripsQuery, useSetCompanyDriverAvailabilityMutation, useSetCompanyDriverStatusMutation } from '../store/features/drivers/driversApi';
 import { useGetFleetQuery } from '../store/features/fleet/fleetApi';
 import { useGetDriverDocumentLibraryQuery, useUploadDriverComplianceDocumentMutation } from '../store/features/documents/documentsApi';
@@ -24,9 +23,10 @@ import { DriverAssignTruckModal } from '../components/DriverAssignTruckModal';
 import { FleetRemoveDriverModal } from '../components/FleetAssignModals';
 import { RemoveCompanyDriverModal } from '../components/DriverInvitationModals';
 import { ComplianceChecklist, UploadDocumentModal } from '../components/DocumentCompliance';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import styles from './DriverDetail.module.css';
+import { LoadError } from '../components/LoadError';
 
 const TABS = [
   { value: 'overview', label: 'Overview' },
@@ -64,14 +64,14 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removeCompanyOpen, setRemoveCompanyOpen] = useState(false);
   const [uploadType, setUploadType] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
 
   const reviews = !reviewsError ? feedback?.reviews ?? [] : [];
   const docs = !documentsError ? documentLibrary?.documents ?? [] : [];
 
   if (driverLoading || (driverFetching && !driver)) return <SkeletonRow variant="detail" />;
   // A failed refresh keeps the last loaded driver (banner below); only a 404 means not found.
-  if (!driver && driverError && !isNotFoundError(driverError)) return <EmptyState icon="user" title={getApiErrorMessage(driverError)} action={<Button variant="outline" icon="refresh-cw" onClick={() => refetchDriver()}>Try Again</Button>} />;
+  if (!driver && driverError && !isNotFoundError(driverError)) return <LoadError icon="user" what="this driver" error={driverError} onRetry={() => refetchDriver()} />;
 
   if (!driver) {
     return (
@@ -127,15 +127,15 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
       <EntityHeaderCard
         name={driver.name}
         avatar={<Avatar name={driver.name} src={driver.photo || undefined} size={64} />}
-        subtitle={`${driver.address} · ${driver.email}`}
-        badges={<><Badge tone={DRIVER_STATUS_TONE[status]} dot>{status}</Badge><Badge tone={driver.kyc === 'Verified' ? 'success' : driver.kyc === '—' ? 'neutral' : 'warning'}>KYC {driver.kyc}</Badge></>}
+        subtitle={[driver.address, driver.email].filter((part) => part && part !== '—').join(' · ') || undefined}
+        badges={<><Badge tone={DRIVER_STATUS_TONE[status]} dot>{status}</Badge>{driver.kyc && driver.kyc !== '—' && <Badge tone={driver.kyc === 'Verified' ? 'success' : 'warning'}>KYC {driver.kyc}</Badge>}</>}
         facts={[
           { label: 'Phone', value: driver.phone },
           { label: 'Licence No.', value: driver.licenseNumber },
           { label: 'Licence Class', value: driver.licenseClass },
           { label: 'Licence Expiry', value: driver.licenseExpiry },
-          { label: 'Assigned Truck', value: driver.truckPlate || (driver.truckKnown ? 'Unassigned' : '—') },
-          { label: 'Rating', value: `★ ${perf.rating?.toFixed(1) ?? '—'} (${perf.reviewCount})` },
+          { label: 'Assigned Truck', value: driver.truckPlate || (driver.truckKnown ? 'Unassigned' : null) },
+          { label: 'Rating', value: perf.rating == null ? null : `★ ${perf.rating.toFixed(1)} (${perf.reviewCount})` },
         ]}
         actions={
           <>
@@ -165,22 +165,22 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
           {tab === 'overview' && (
             <div className={styles.overview}>
               <section className={styles.kpis}>
-                <StatCard icon="star" tint="amber" label="Average Rating" value={perf.rating?.toFixed(1) ?? '—'} caption={`${perf.reviewCount} reviews`} />
+                <StatCard loading={reviewsLoading && perf.rating == null} icon="star" tint="amber" label="Average Rating" value={perf.rating?.toFixed(1)} caption={isMissing(perf.reviewCount) ? undefined : `${perf.reviewCount} reviews`} />
                 <StatCard icon="clock-3" tint="green" label="On-time Delivery" value={perf.onTimeRate != null ? `${perf.onTimeRate}%` : '—'} caption="Last 90 days" />
-                <StatCard icon="shield-check" tint="blue" label="Safety Score" value={perf.safetyScore != null ? `${perf.safetyScore}/100` : '—'} caption={`${perf.incidents} incident(s) reported`} />
-                <StatCard icon="route" tint="purple" label="Trips Completed" value={perf.tripsCompleted} caption={perf.completionRate != null ? `${perf.completionRate}% completion rate` : 'All time'} />
-                <StatCard icon="map" tint="teal" label="Distance Driven" value={perf.distanceKm == null ? '—' : `${perf.distanceKm.toLocaleString()} km`} caption="Trips on Trukkas" />
+                <StatCard icon="shield-check" tint="blue" label="Safety Score" value={perf.safetyScore != null ? `${perf.safetyScore}/100` : '—'} caption={isMissing(perf.incidents) ? undefined : `${perf.incidents} incident(s) reported`} />
+                <StatCard loading={tripsLoading} icon="route" tint="purple" label="Trips Completed" value={perf.tripsCompleted} caption={perf.completionRate != null ? `${perf.completionRate}% completion rate` : 'All time'} />
+                <StatCard loading={tripsLoading} icon="map" tint="teal" label="Distance Driven" value={perf.distanceKm == null ? '—' : `${perf.distanceKm.toLocaleString()} km`} caption="Trips on Trukkas" />
                 <StatCard icon="banknote" tint="green" label="Earnings Generated" value={perf.earnings == null ? '—' : formatNaira(perf.earnings)} caption="Delivered trips" />
               </section>
               <div className={styles.twoUp}>
                 <SectionCard title="Assigned Truck">
-                  {truckLoading ? <SkeletonRow variant="list" rows={1} /> : truckError ? <EmptyState icon="truck" title={getApiErrorMessage(truckError)} /> : truck ? (
+                  {truckLoading ? <SkeletonRow variant="list" rows={1} /> : truckError ? <LoadError icon="truck" what="the assigned truck" error={truckError} compact /> : truck ? (
                     <div style={{ display: 'grid', gap: 12 }}>
                       <div className={styles.truckRow}>
                         {truck.photos?.[0]?.url
                           ? <img src={truck.photos[0].url} alt="" className={styles.truckImg} />
                           : <span className={styles.truckTile}><Icon name="truck" size={26} /></span>}
-                        <span><strong>{truck.plate}</strong><small>{truck.makeModel}</small><small>{truck.location}</small></span>
+                        <span><strong>{truck.plate}</strong>{truck.makeModel && truck.makeModel !== '—' && <small>{truck.makeModel}</small>}{truck.location && truck.location !== '—' && <small>{truck.location}</small>}</span>
                         <Badge tone={vehicleStatusTone(truck.status)} dot>{truck.status}</Badge>
                       </div>
                       <div className={styles.actionRow}>
@@ -188,12 +188,12 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
                         {truckActions}
                       </div>
                     </div>
-                  ) : !driver.truckKnown || driver.truckId ? <span className="tk-meta">—</span> : (
+                  ) : !driver.truckKnown || driver.truckId ? <NotAvailable /> : (
                     <EmptyState icon="truck" title="No truck assigned" description="Assign this driver to a truck so they can be dispatched on trips." action={<Button icon="truck" disabled={assignmentBlocked} onClick={() => setAssignOpen(true)}>Assign to Truck</Button>} style={{ padding: 16 }} />
                   )}
                 </SectionCard>
                 <SectionCard title="Recent Activity" action={<button type="button" className={styles.link} onClick={() => setTab('activity')}>View all</button>}>
-                  {activity.length === 0 ? <span className="tk-meta">—</span> : (
+                  {tripsLoading ? <SkeletonRow variant="list" rows={3} /> : tripsError ? <NotAvailable /> : activity.length === 0 ? <span className="tk-meta">No activity yet.</span> : (
                     <Timeline items={activity.slice(0, 4).map((a) => ({ title: a.title, time: a.time, description: a.description, state: a.tone === 'danger' ? 'danger' : a.tone === 'warning' ? 'warning' : 'done', icon: 'check' }))} />
                   )}
                 </SectionCard>
@@ -206,11 +206,11 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
             </div>
           )}
 
-          {tab === 'trips' && (tripsLoading ? <SkeletonRow columns={7} /> : tripsError ? <EmptyState icon="route" title={getApiErrorMessage(tripsError)} /> : trips?.length ? (
+          {tab === 'trips' && (tripsLoading ? <SkeletonRow columns={7} /> : tripsError ? <LoadError icon="route" what="trips" error={tripsError} compact /> : trips?.length ? (
             <DataTable rows={trips} rowKey={(t) => t.id} onRowClick={(t) => navigate(tripDetailHref(t.id))} columns={[
               { key: 'id', header: 'Trip', render: (t) => <span className={styles.twoLine}><strong>{t.number}</strong><small>{t.jobId}</small></span> },
               { key: 'cargo', header: 'Cargo', render: (t) => jobTitle(t.job) },
-              { key: 'route', header: 'Route', render: (t) => `${t.job?.origin?.split(',')[0] ?? '—'} → ${t.job?.destination?.split(',')[0] ?? '—'}` },
+              { key: 'route', header: 'Route', render: (t) => t.job?.origin && t.job?.destination ? `${t.job.origin.split(',')[0]} → ${t.job.destination.split(',')[0]}` : null },
               { key: 'truck', header: 'Truck', render: (t) => t.truckPlate },
               { key: 'dates', header: 'Dates', render: (t) => `${t.pickupDate} → ${t.deliveryDate}` },
               { key: 'earnings', header: 'Earnings', align: 'right', render: (t) => t.revenue == null ? '—' : formatNaira(t.revenue) },
@@ -218,14 +218,14 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
             ]} />
           ) : <EmptyState icon="route" title="No trips yet" description="Trips appear once this driver is dispatched on a job." />)}
 
-          {tab === 'activity' && (activity.length
+          {tab === 'activity' && (tripsLoading ? <SkeletonRow variant="list" rows={4} /> : tripsError ? <NotAvailable /> : activity.length
             ? <Timeline items={activity.map((a) => ({ title: a.title, time: a.time, description: a.description, state: a.tone === 'danger' ? 'danger' : a.tone === 'warning' ? 'warning' : 'done', icon: 'check' }))} />
-            : <span className="tk-meta">—</span>)}
+            : <span className="tk-meta">No activity yet.</span>)}
 
           {tab === 'ratings' && (
             <div className={styles.ratings}>
               <Card tone="sunk" className={styles.ratingSummary}>
-                <span className={styles.bigRating}>{perf.rating?.toFixed(1) ?? '—'}</span>
+                <span className={styles.bigRating}>{orNA(perf.rating?.toFixed(1))}</span>
                 <Stars rating={perf.rating} size={16} />
                 <span className="tk-meta">{perf.reviewCount} ratings from forwarders</span>
                 <div className={styles.breakdown}>
@@ -237,10 +237,10 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
                     </div>
                   ))}
                 </div>
-                <span className="tk-meta">Breakdown of the {!reviewsError && feedback ? reviews.length : '—'} written review(s) below.</span>
+                <span className="tk-meta">{!reviewsError && feedback ? `Breakdown of the ${reviews.length} written review(s) below.` : 'Breakdown of the written reviews below.'}</span>
               </Card>
               <div className={styles.reviewList}>
-                {reviewsLoading ? <SkeletonRow variant="review" rows={2} /> : reviewsError ? <EmptyState icon="message-square" title={getApiErrorMessage(reviewsError)} /> : reviews.length === 0
+                {reviewsLoading ? <SkeletonRow variant="review" rows={2} /> : reviewsError ? <LoadError icon="message-square" what="reviews" error={reviewsError} compact /> : reviews.length === 0
                   ? <EmptyState icon="message-square" title="No written feedback yet" description="Forwarders can rate a driver after each delivery." />
                   : reviews.map((r) => <ReviewRow key={r.id} review={r} onJob={(id) => navigate(jobDetailHref(id))} />)}
               </div>
@@ -248,7 +248,7 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
           )}
 
           {tab === 'documents' && (
-            documentsLoading ? <SkeletonRow variant="list" rows={5} /> : documentsError ? <EmptyState icon="file-text" title={getApiErrorMessage(documentsError)} /> : <ComplianceChecklist
+            documentsLoading ? <SkeletonRow variant="list" rows={5} /> : documentsError ? <LoadError icon="file-text" what="driver documents" error={documentsError} compact /> : <ComplianceChecklist
               title="Driver Documents" description="Required to dispatch this driver on trips. Trip paperwork lives on each trip."
               requirements={DRIVER_REQUIREMENTS} docs={docs}
               compliance={documentLibrary} unavailable={!documentLibrary} unavailableTypes={documentLibrary?.unavailableTypes ?? []}
@@ -282,7 +282,6 @@ export function DriverDetail({ driverId: queryDriverId }: { driverId?: string } 
         }}
         onDone={(doc) => { setUploadType(null); showToast(`${doc.name} submitted for review.`); }}
       />
-      <Toast message={toast} />
     </div>
   );
 }

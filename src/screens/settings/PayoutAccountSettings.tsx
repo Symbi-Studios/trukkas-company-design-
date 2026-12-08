@@ -1,6 +1,6 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Banner, Button, EmptyState, Icon, SectionCard, Select, SkeletonRow, TextField } from '../../ds';
+import { Banner, Button, EmptyState, Icon, SectionCard, Select, SkeletonRow, TextField, NotAvailable } from '../../ds';
 import { BANKS, resolveAccountName, updateBankAccount } from '../../mock/api';
 import { useGetOnboardingBankQuery, useGetOnboardingBanksQuery, useResolveOnboardingBankMutation, useGetOnboardingSecurityQuery } from '../../store/features/auth/onboardingApi';
 import { useSaveSettingsBankMutation, useUpdateSettingsBankMutation, useSaveSettingsPinMutation } from '../../store/features/settings/settingsApi';
@@ -8,6 +8,7 @@ import { useGetMyProfileAccessQuery } from '../../store/features/profile/profile
 import { getApiErrorMessage } from '../../store/api/getApiErrorMessage';
 import { PinPrompt } from '../../components/SecurityInputs';
 import styles from './Settings.module.css';
+import { LoadError } from '../../components/LoadError';
 
 /** Bank account form shared by settings, onboarding and the remaining prototype screens. */
 export function BankAccountForm({ initial, onSaved, submitLabel = 'Save Bank Account', requirePin = true, onCancel, banks = BANKS, resolveAccount = resolveAccountName, saveAccount = updateBankAccount, approvalUnavailable = false, disabled = false, loadError = '', securityState, createPin }) {
@@ -123,7 +124,7 @@ export function PayoutAccountSettings({ onToast }) {
   return (
     <>
       <SectionCard title="Payout Account" description="Where Trukkas sends your payouts and withdrawals.">
-        {isLoading ? <SkeletonRow variant="bank" /> : error || banksError ? <EmptyState icon="landmark" title={getApiErrorMessage(error || banksError)} /> : bank === undefined && <span className="tk-meta">—</span>}
+        {isLoading ? <SkeletonRow variant="bank" /> : error || banksError ? <LoadError icon="landmark" what="your payout account" error={error || banksError} /> : bank === undefined && <NotAvailable />}
         {bank === null && !editing && !error && (
           <Banner tone="warning" title="No payout account yet" action={<Button size="sm" disabled={!canManageBank} onClick={() => setEditing(true)}>Add Bank Account</Button>}>
             Add a company bank account to request payouts and withdraw your wallet balance.
@@ -136,7 +137,7 @@ export function PayoutAccountSettings({ onToast }) {
               <span>
                 <strong>{bank.bankName} •••• {bank.last4}</strong>
                 <small>{bank.accountName}</small>
-                <small>Verified · updated {bank.updatedOn || '—'}</small>
+                <small>Verified · updated {bank.updatedOn || <NotAvailable />}</small>
               </span>
             </div>
             <div><Button variant="outline" icon="pencil" disabled={!canManageBank} onClick={() => setEditing(true)}>Change Bank Account</Button></div>

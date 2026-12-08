@@ -132,7 +132,7 @@
   position: absolute;
   top: calc(100% + var(--tk-space-2));
   right: 0;
-  z-index: 80;
+  z-index: var(--tk-z-dropdown);
 }
 .stats {
   --tk-stat-chars: 10;
@@ -201,22 +201,6 @@
   border-radius: var(--tk-r-sm);
   color: var(--tk-blue);
   background: var(--tk-blue-soft);
-}
-.flowIcon.green {
-  color: var(--tk-success);
-  background: var(--tk-success-soft);
-}
-.flowIcon.amber {
-  color: var(--tk-warning);
-  background: var(--tk-warning-soft);
-}
-.flowIcon.red {
-  color: var(--tk-danger);
-  background: var(--tk-danger-soft);
-}
-.flowIcon.navy {
-  color: var(--tk-ink-500);
-  background: var(--tk-neutral-soft);
 }
 .flowNode > span:last-child {
   display: grid;
@@ -658,3 +642,20 @@
 .setupDone strong {
   color: var(--tk-ink-500);
 }
+
+.expiringDocs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--tk-r-md);
+  background: var(--tk-surface-sunk);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--tk-transition);
+}
+.expiringDocs > :global(.tk-meta) { flex: 1; }
+.expiringDocs:hover { background: var(--tk-line); }

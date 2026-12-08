@@ -4,9 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '../router';
 import {
-  Avatar, Badge, Banner, Button, Card, DataTable, DatePicker, EmptyState, Icon, PageHeader,
-  Pagination, SearchField, Select, Skeleton, SkeletonRow, StatCard, Tabs,
-} from '../ds';
+  Avatar, Badge, Banner, Button, Card, DataBoard, DataTable, DatePicker, DrawerFacts, DrawerSection, EmptyState, Icon, IconButton, PageHeader,
+  Pagination, ProgressBar, RouteStack, SearchField, Select, SideDrawer, Skeleton, SkeletonRow, StatCard, Tabs, ViewToggle, NotAvailable, isMissing, orNA, useTableView } from '../ds';
 import { useGetCompanyTripsQuery } from '../store/features/trips/tripsApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { tripDetailHref } from '../domain/tripLinks';
@@ -19,8 +18,65 @@ import {
 import { CargoThumb } from '../components/CargoThumb';
 import styles from './Trips.module.css';
 import { monthValue } from '../ds/components/forms/datePickerDates';
+import { LoadError } from '../components/LoadError';
 
 const matchesPhase = (trip, phase) => trip.phase === phase && (phase !== 'Upcoming' || trip.driverAssigned === true);
+
+const BOARD_LANES = [
+  { value: 'Needs driver', label: 'Needs Driver', tone: 'warning' },
+  { value: 'Upcoming', label: 'Assigned', tone: 'info' },
+  { value: 'Active', label: 'Active', tone: 'success' },
+  { value: 'Completed', label: 'Completed', tone: 'neutral' },
+  { value: 'Cancelled', label: 'Cancelled', tone: 'danger' },
+  { value: 'Disputed', label: 'Disputed', tone: 'orange' },
+];
+const boardLane = (trip) => (trip.phase === 'Upcoming' && trip.driverAssigned === false ? 'Needs driver' : trip.phase);
+const present = (value) => (isMissing(value) ? null : value);
+
+function TripDrawer({ trip, onClose, onOpen, onOpenJob }) {
+  const health = tripHealth(trip);
+  const progress = typeof trip.progress === 'number' && Number.isFinite(trip.progress) ? trip.progress : null;
+  return (
+    <SideDrawer
+      label="Trip details"
+      eyebrow="Trip"
+      onClose={onClose}
+      title={trip.number}
+      meta={<>{health && <Badge tone={tripHealthTone(health)} dot>{health}</Badge>}<span className="tk-meta">{trip.job?.number}</span></>}
+      headerActions={<IconButton icon="maximize-2" label="Open full page" onClick={onOpen} />}
+      footer={<div className="tk-drawer-footer-row">
+        {trip.job?.id && <Button variant="outline" icon="briefcase" onClick={onOpenJob}>View Job</Button>}
+        <Button iconRight="maximize-2" onClick={onOpen}>Open Full Page</Button>
+      </div>}
+    >
+      <div className="tk-drawer-card"><RouteStack from={present(trip.job?.origin)} to={present(trip.job?.destination)} wrap /></div>
+      {trip.phase === 'Active' && progress != null && (
+        <DrawerSection title="Progress">
+          <ProgressBar value={progress} max={100} caption={`${Math.round(progress)}% of the route covered`} />
+        </DrawerSection>
+      )}
+      <DrawerSection title="Overview">
+        <DrawerFacts items={[
+          { label: 'Cargo', value: present(jobTitle(trip.job)), sub: present(trip.job?.cargoType) || undefined },
+          { label: 'Distance', value: typeof trip.job?.distanceKm === 'number' ? `${trip.job.distanceKm.toLocaleString()} km` : null },
+          { label: 'Pickup date', value: trip.pickupDate },
+          { label: 'Delivery due', value: trip.deliveryDate },
+          { label: 'Current location', value: typeof trip.currentLocation === 'string' ? trip.currentLocation : null, wide: true },
+        ]} />
+      </DrawerSection>
+      <DrawerSection title="Truck and driver">
+        {trip.driverAssigned === false ? (
+          <div className="tk-drawer-note info"><Icon name="user-round" size={16} /><span>No driver has been assigned to this trip yet.</span></div>
+        ) : (
+          <DrawerFacts items={[
+            { label: 'Truck', value: trip.truckPlate },
+            { label: 'Driver', value: present(trip.driverName) && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar name={trip.driverName} src={trip.driverPhoto || undefined} size={22} />{trip.driverName}</span> },
+          ]} />
+        )}
+      </DrawerSection>
+    </SideDrawer>
+  );
+}
 
 export function Trips() {
   const navigate = useNavigate();
@@ -34,6 +90,9 @@ export function Trips() {
   const [driver, setDriver] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [view, setView] = useTableView('trips');
+  const [hideEmpty, setHideEmpty] = useState(false);
+  const [openId, setOpenId] = useState(null);
 
   useEffect(() => {
     const onSearch = (event) => { setQuery(event.detail || ''); setPage(1); };
@@ -66,6 +125,8 @@ export function Trips() {
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const openTrip = (trip) => navigate(tripDetailHref(trip.id));
+  const showTrip = (trip) => setOpenId(trip.id);
+  const openRow = trips.find((trip) => trip.id === openId) ?? null;
   const metric = (value) => isFetching && !currentData ? <Skeleton width={65} height={28} /> : value;
 
   return (
@@ -106,15 +167,13 @@ export function Trips() {
           <DatePicker label="Date Range" mode="month" variant="filter" value={monthValue(month)}
             allowedMonths={months.map(monthValue).filter(Boolean)} placeholder="All Time" style={{ '--tk-date-height': '46px' }}
             onChange={(event) => { setMonth(months.find((label) => monthValue(label) === event.target.value) ?? ''); setPage(1); }} />
-          <label className={styles.filterField}>
-            <span>Trip Status</span>
-            <select value={stage} onChange={(e) => { setStage(e.target.value); setPage(1); }}>
-              <option value="">All Statuses</option>
-              {[...TRIP_STAGES, 'Delayed', 'Cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <Icon name="chevron-down" size={16} color="var(--tk-ink-400)" />
-          </label>
+          <div className={styles.filterField}>
+            <span id="trip-status-filter">Trip Status</span>
+            <Select aria-labelledby="trip-status-filter" value={stage} placeholder="All Statuses" onChange={(e) => { setStage(e.target.value); setPage(1); }}
+              options={['', ...TRIP_STAGES, 'Delayed', 'Cancelled'].map((s) => ({ value: s, label: s || 'All Statuses' }))} />
+          </div>
           <Button variant="outline" icon="filter" onClick={() => setMoreOpen((v) => !v)} style={{ height: 46 }}>More Filters</Button>
+          <ViewToggle value={view} onChange={setView} hideEmpty={hideEmpty} onHideEmptyChange={setHideEmpty} />
         </div>
         {moreOpen && (
           <div className={styles.moreFilters}>
@@ -124,16 +183,39 @@ export function Trips() {
           </div>
         )}
 
-        {isFetching && !currentData ? <SkeletonRow columns={7} /> : error ? <EmptyState icon="route" title={getApiErrorMessage(error)} /> : !currentData ? <span className="tk-meta">—</span> : pageRows.length === 0 ? (
+        {isFetching && !currentData ? <SkeletonRow columns={7} /> : error ? <LoadError icon="route" what="trips" error={error} /> : !currentData ? <NotAvailable /> : pageRows.length === 0 ? (
           <div style={{ padding: 40 }}>
             <EmptyState icon="route" title="No trips match this view" description="Try another tab or clear your filters. Trips appear here once you dispatch trucks on a won job." action={<Button variant="outline" onClick={() => navigate('/jobs')}>Find Jobs</Button>} />
+          </div>
+        ) : view === 'board' ? (
+          <div className={styles.tableShell}>
+            <DataBoard
+              rows={filtered}
+              rowKey={(t) => t.id}
+              selectedKey={openId}
+              onRowClick={showTrip}
+              hideEmpty={hideEmpty}
+              emptyLabel="No trips"
+              groupBy={boardLane}
+              groups={BOARD_LANES}
+              card={{
+                title: (t) => present(jobTitle(t.job)) ?? t.number,
+                subtitle: (t) => `${t.number} · ${t.job?.number ?? ''}`.replace(/ · $/, ''),
+                route: (t) => ({ from: shortPlace(t.job?.origin), to: shortPlace(t.job?.destination) }),
+                body: [
+                  { icon: 'truck', value: (t) => present(t.truckPlate) },
+                  { icon: 'user-round', value: (t) => present(t.driverName) },
+                ],
+                footer: [{ icon: 'calendar', value: (t) => present(t.pickupDate) }],
+              }}
+            />
           </div>
         ) : (
           <div className={styles.tableShell}>
             <DataTable
               rows={pageRows}
               rowKey={(t) => t.id}
-              onRowClick={openTrip}
+              onRowClick={showTrip}
               tableLayout="fixed"
               columns={[
                 {
@@ -144,7 +226,7 @@ export function Trips() {
                     </span>
                   ),
                 },
-                { key: 'route', header: 'Route', width: 144, render: (t) => <span className={styles.twoLine}><strong>{shortPlace(t.job?.origin)} → {shortPlace(t.job?.destination)}</strong><small>{t.job?.distanceKm === null ? '—' : `${t.job.distanceKm.toLocaleString()} km`}</small></span> },
+                { key: 'route', header: 'Route', width: 144, render: (t) => <span className={styles.twoLine}><strong>{shortPlace(t.job?.origin)} → {shortPlace(t.job?.destination)}</strong>{typeof t.job?.distanceKm === 'number' && <small>{`${t.job.distanceKm.toLocaleString()} km`}</small>}</span> },
                 { key: 'cargo', header: 'Cargo', render: (t) => <span className={styles.twoLine}><strong>{jobTitle(t.job)}</strong><small>{t.job?.cargoType}</small></span> },
                 {
                   key: 'truck', header: 'Truck / Driver', width: 152, render: (t) => (
@@ -154,7 +236,7 @@ export function Trips() {
                     </span>
                   ),
                 },
-                { key: 'dates', header: 'Dates', width: 120, render: (t) => <span className={styles.twoLine}><span>{t.pickupDate}</span><small>→ {t.deliveryDate}</small></span> },
+                { key: 'dates', header: 'Dates', width: 120, render: (t) => <span className={styles.twoLine}><span>{orNA(t.pickupDate)}</span>{t.deliveryDate && t.deliveryDate !== '—' && <small>→ {t.deliveryDate}</small>}</span> },
                 { key: 'status', header: 'Status', width: 156, render: (t) => <Badge tone={tripHealthTone(tripHealth(t))} dot>{tripHealth(t)}</Badge> },
                 {
                   key: 'actions', header: '', width: 88, align: 'center', render: (t) => (
@@ -165,12 +247,13 @@ export function Trips() {
             />
           </div>
         )}
-        <Pagination
+        {view === 'list' && <Pagination
           page={currentPage} pageCount={pageCount} pageSize={pageSize} total={availableTrips ? filtered.length : undefined}
           onPage={(p) => setPage(Math.max(1, Math.min(pageCount, p)))}
           onPageSize={(size) => { setPageSize(size); setPage(1); }}
-        />
+        />}
       </Card>
+      {openRow && <TripDrawer trip={openRow} onClose={() => setOpenId(null)} onOpen={() => openTrip(openRow)} onOpenJob={() => navigate(jobDetailHref(openRow.job.id))} />}
     </div>
   );
 }

@@ -55,9 +55,12 @@ export function fleetEditedSpecifications(source, draft, original) {
   return specifications;
 }
 
+// The API writes some labels with raw status codes ('trip TK-1 — DRIVER_ASSIGNED'); show them as words.
+const humanizeCodes = (value) => value?.replace(/\b[A-Z]+(?:_[A-Z]+)+\b/g, (code) => code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' '));
+
 export function fleetActivityView(entry) {
   return {
-    id: text(entry.id) ?? text(entry.refId), title: text(entry.label) ?? '—', detail: text(entry.detail) ?? '—',
+    id: text(entry.id) ?? text(entry.refId), title: humanizeCodes(text(entry.label)) ?? '—', detail: text(entry.detail) ?? '—',
     time: timestamp(entry.at), occurredAt: instant(entry.at)?.getTime() ?? null,
     tone: entry.kind === 'MAINTENANCE' ? 'warning' : 'info',
   };

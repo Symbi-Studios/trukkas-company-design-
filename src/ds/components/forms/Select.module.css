@@ -39,7 +39,7 @@
 .trigger[data-open='true'] .chevron { transform: rotate(180deg); color: var(--tk-blue); }
 .menu {
   position: fixed;
-  z-index: 200;
+  z-index: var(--tk-z-popover);
   box-sizing: border-box;
   max-height: 280px;
   padding: 6px;

@@ -40,7 +40,7 @@
   padding: 0 12px;
   border: 1px solid var(--tk-line-strong);
   border-radius: 999px;
-  background: #fff;
+  background: var(--tk-surface);
   color: var(--tk-ink-700);
   font: 500 13px/18px var(--tk-font-sans);
   cursor: pointer;
@@ -54,9 +54,9 @@
   border-color: var(--tk-blue);
 }
 .chipActive {
-  border-color: var(--tk-blue);
-  background: var(--tk-blue);
-  color: #fff;
+  border-color: var(--tk-blue-solid);
+  background: var(--tk-blue-solid);
+  color: var(--tk-on-solid);
 }
 .chipActive span {
   color: rgba(255, 255, 255, 0.8);
@@ -87,7 +87,7 @@
   height: 44px;
   flex: 0 0 auto;
   border-radius: var(--tk-r-md);
-  background: #fff;
+  background: var(--tk-surface);
 }
 
 /* ---- Guide cards --------------------------------------------------------- */

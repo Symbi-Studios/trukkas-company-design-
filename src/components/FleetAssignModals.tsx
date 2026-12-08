@@ -25,7 +25,7 @@ export function FleetAssignDriverModal({ truck, open, onClose, onDone }) {
       const onTrip = driver.onTrip || trips?.some((trip) => trip.open && (trip.driverId === driver.id || driver.truckPlate && trip.truckPlate === driver.truckPlate));
       return {
         id: driver.id, title: driver.name,
-        subtitle: `${driver.licenseClass} · ★ ${driver.rating?.toFixed(1) ?? '—'} · ${driver.tripsCompleted} trips · ${driver.phone}`,
+        subtitle: `${driver.licenseClass} · ${driver.rating != null ? `★ ${driver.rating.toFixed(1)} · ` : ''}${driver.tripsCompleted} trips · ${driver.phone}`,
         media: <Avatar name={driver.name} src={driver.photo || undefined} size={36} />,
         badge: <Badge tone={driver.kyc === 'Verified' ? 'success' : driver.kyc === '—' ? 'neutral' : 'warning'}>{driver.kyc}</Badge>,
         blocked: onTrip ? 'On an active trip — can’t be reassigned right now.' : null,

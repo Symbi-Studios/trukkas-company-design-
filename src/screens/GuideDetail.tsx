@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '../router';
-import { Button, Card, Icon, PageHeader, SkeletonRow } from '../ds';
+import { Button, Card, Icon, PageHeader, SkeletonRow, orNA, NotAvailable } from '../ds';
 import { useSearchParams } from 'next/navigation';
 import { useGetSupportGuideQuery, useVoteSupportGuideMutation } from '../store/features/support/supportApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -10,6 +10,7 @@ import { supportGuideHref } from '../domain/supportLinks';
 import { StillNeedHelp } from './HelpGuides';
 import styles from './Guides.module.css';
 import type { GuideSection, GuideView, RelatedGuide } from '../store/features/support/supportTypes';
+import { PageError } from '../components/LoadError';
 
 export function GuideDetailFromQuery() {
   const params = useSearchParams();
@@ -39,7 +40,8 @@ export function GuideDetail({ guideId: explicitId }: { guideId?: string }) {
   if (!guide) {
     return (
       <div className={styles.page}>
-        <PageHeader title="Guide not found" description={error ? getApiErrorMessage(error) : 'This guide may have moved or been removed.'} />
+        <PageHeader title={error ? 'Couldn’t load this guide' : 'Guide not found'} description={error ? undefined : 'This guide may have moved or been removed.'} />
+        <PageError error={error} />
         <div><Button variant="outline" onClick={() => navigate('/support/guides')}>Browse all guides</Button></div>
       </div>
     );
@@ -66,7 +68,7 @@ export function GuideDetail({ guideId: explicitId }: { guideId?: string }) {
         <Card className={styles.article}>
           <div className={styles.articleMeta}>
             <span className={styles.topicTag}><Icon name={topic.icon} size={13} />{topic.value}</span>
-            <span className={styles.meta}><Icon name="clock" size={13} /> {guide.readMinutes ?? '—'} min read</span>
+            {guide.readMinutes != null && <span className={styles.meta}><Icon name="clock" size={13} /> {guide.readMinutes} min read</span>}
             <span className={styles.meta}>Updated {guide.updated}</span>
           </div>
 
@@ -102,7 +104,7 @@ export function GuideDetail({ guideId: explicitId }: { guideId?: string }) {
           <Card>
             <h3 className={styles.asideTitle}>More in {topic.label}</h3>
             {related.length === 0 ? (
-              <p className={styles.meta}>{guide.related === null ? '—' : 'No other guides in this topic yet.'}</p>
+              <p className={styles.meta}>{guide.related === null ? <NotAvailable /> : 'No other guides in this topic yet.'}</p>
             ) : (
               <ul className={styles.relatedList}>
                 {related.map((g: RelatedGuide) => (

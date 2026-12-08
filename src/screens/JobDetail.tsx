@@ -7,8 +7,7 @@ import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from '../router';
 import {
   Avatar, Badge, Button, Card, DataTable, DropdownMenu, EmptyState, Icon, IconButton, LabelValue, Modal,
-  PageHeader, ProgressBar, SectionCard, Select, SkeletonRow, Tabs, Textarea, TextField, useConfirm,
-} from '../ds';
+  PageHeader, ProgressBar, SectionCard, Select, SkeletonRow, Tabs, Textarea, TextField, useConfirm, NotAvailable, orNA } from '../ds';
 import { useSetJobDeclinedMutation, useDispatchJobDriverMutation, useGetAvailableJobsQuery, useGetJobDetailQuery, useGetJobDispatchOptionsQuery, useGetJobEarningsQuery, useGetJobPaperworkQuery, useGetJobReviewQuery, useSetSavedJobMutation, useWithdrawJobBidMutation } from '../store/features/jobs/jobsApi';
 import { receiptView } from '../store/features/jobs/jobContracts';
 import { jobDetailHref } from '../domain/jobLinks';
@@ -28,11 +27,13 @@ import { CargoThumb } from '../components/CargoThumb';
 import { BidForm } from '../components/BidForm';
 import { JobLoadAssignments } from '../components/JobLoadAssignments';
 import { RouteMap } from '../components/RouteMap';
-import { Toast, copyLink, useToast } from '../components/Toast';
+import { copyLink, useToast } from '../components/Toast';
 import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
 import { ReassignDriverModal } from '../components/TripStageCard';
 import { LoadList, Stars, tonnesLabel, trucksNeededLabel } from './Jobs';
 import styles from './JobDetail.module.css';
+import { LoadError } from '../components/LoadError';
+import { fraction, when } from '../domain/text';
 
 const amountLabel = (value) => typeof value === 'number' && Number.isFinite(value) ? formatNaira(value) : '—';
 const distanceLabel = (value) => typeof value === 'number' && Number.isFinite(value) ? `~ ${value.toLocaleString()} km` : '—';
@@ -82,7 +83,7 @@ function MyBidCard({ job, onToast }) {
       <div style={{ display: 'grid', gap: 10 }}>
         <span style={{ font: '700 26px/1 var(--tk-font-sans)', color: 'var(--tk-ink-900)' }}>{amountLabel(job.myBid.amount)}</span>
         <span className="tk-meta">
-          {job.myBid.truckCount != null ? `${job.myBid.truckCount} ${job.myBid.truckCount === 1 ? 'truck' : 'trucks'}${job.myBid.pricePerTruck != null ? ` × ${amountLabel(job.myBid.pricePerTruck)}` : ''}` : '—'} · Submitted {job.myBid.submittedAt}
+          {job.myBid.truckCount != null ? `${job.myBid.truckCount} ${job.myBid.truckCount === 1 ? 'truck' : 'trucks'}${job.myBid.pricePerTruck != null ? ` × ${amountLabel(job.myBid.pricePerTruck)}` : ''} · ` : ''}Submitted {job.myBid.submittedAt}
           {job.myBid.expiresLabel ? ` · Expires ${job.myBid.expiresLabel} if not accepted` : ''}
         </span>
         {job.bidSlots?.remaining != null && <span className="tk-meta">{job.bidSlots.remaining} of {job.bidSlots.max ?? 3} bids left on this job. Withdrawing uses this bid up.</span>}
@@ -111,14 +112,14 @@ function DispatchCard({ job, summary, onDispatch, onReassign }) {
       <div style={{ display: 'grid', gap: 14 }}>
         <ProgressBar
           value={summary.dispatched ?? 0} max={summary.required ?? 100} height={8}
-          label="Trucks dispatched" caption={`${summary.dispatched ?? '—'} of ${summary.required ?? '—'}`}
+          label="Trucks dispatched" caption={fraction(summary.dispatched, summary.required) ?? 'Not available'}
           color={done ? 'var(--tk-success)' : 'var(--tk-blue)'}
         />
         <div className={styles.miniGrid}>
           <LabelValue layout="stack" label="Agreed price" value={amountLabel(job.contractValue)} />
-          <LabelValue layout="stack" label="Loads assigned" value={job.load ? `${job.loadAssigned ?? job.load.filter((i) => i.assignment).length} of ${job.loadTotal ?? job.load.length}` : '—'} />
-          <LabelValue layout="stack" label="Delivered" value={`${summary.completed ?? '—'} of ${summary.required ?? '—'}`} />
-          <LabelValue layout="stack" label="Still to dispatch" value={summary.remaining ?? '—'} valueTone={summary.remaining == null ? undefined : summary.remaining ? 'var(--tk-warning)' : 'var(--tk-success)'} />
+          <LabelValue layout="stack" label="Loads assigned" value={job.load ? `${job.loadAssigned ?? job.load.filter((i) => i.assignment).length} of ${job.loadTotal ?? job.load.length}` : null} />
+          <LabelValue layout="stack" label="Delivered" value={fraction(summary.completed, summary.required)} />
+          <LabelValue layout="stack" label="Still to dispatch" value={summary.remaining} valueTone={summary.remaining == null ? undefined : summary.remaining ? 'var(--tk-warning)' : 'var(--tk-success)'} />
         </div>
         {job.awaitingDriver && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -130,7 +131,7 @@ function DispatchCard({ job, summary, onDispatch, onReassign }) {
           <span className="tk-meta">{done ? 'Every load has a driver.' : `Give each ${job.category === 'Break-bulk' ? 'rack' : 'container'} a driver in the list below${summary.remaining != null ? ` (${summary.remaining} left)` : ''}.`}</span>
         ) : (
           <Button size="lg" icon="truck" fullWidth disabled={done || !job.canDispatch} onClick={onDispatch}>
-            {done ? 'All trucks dispatched' : `Dispatch Truck (${summary.remaining ?? '—'} left)`}
+            {done ? 'All trucks dispatched' : `Dispatch Truck${summary.remaining != null ? ` (${summary.remaining} left)` : ''}`}
           </Button>
         ))}
       </div>
@@ -212,7 +213,7 @@ function EarningsCard({ earnings, error, loading, onReceipt }) {
       title="Earnings" description="Amounts confirmed for this job and its trip."
       action={earnings?.complete && <Button size="sm" variant="secondary" icon="receipt" onClick={onReceipt}>View Receipt</Button>}
     >
-      {loading ? <SkeletonRow columns={3} /> : error ? <EmptyState icon="wallet" title={getApiErrorMessage(error)} /> : !earnings ? <span className="tk-meta">—</span> : earnings.rows.length === 0 ? <span className="tk-meta">Earnings appear once a trip on this job is delivered.</span> : (
+      {loading ? <SkeletonRow columns={3} /> : error ? <LoadError icon="wallet" what="earnings" error={error} compact /> : !earnings ? <NotAvailable /> : earnings.rows.length === 0 ? <span className="tk-meta">Earnings appear once a trip on this job is delivered.</span> : (
         <div style={{ display: 'grid' }}>
           {earnings.rows.map((row) => (
             <div key={row.trip.id} className={styles.earnRow}>
@@ -223,7 +224,7 @@ function EarningsCard({ earnings, error, loading, onReceipt }) {
           ))}
           <LabelValue label="Gross earnings" value={amountLabel(earnings.totals.gross)} />
           {[['Mobilization', earnings.split?.mobilization], ['Final payment', earnings.split?.final]].map(([label, part]) => (
-            <LabelValue key={label} label={label} value={!part ? '—' : `${amountLabel(part.amount)} · ${part.paid === true ? `released ${part.paidOn}` : part.paid === false ? 'held in escrow' : '—'}`} />
+            <LabelValue key={label} label={label} value={!part ? null : [amountLabel(part.amount), part.paid === true ? `released ${part.paidOn}` : part.paid === false ? 'held in escrow' : null].filter((x) => x && x !== '—').join(' · ') || null} />
           ))}
           <LabelValue label="Net earnings" value={amountLabel(earnings.totals.net)} valueTone="var(--tk-blue)" style={{ borderTop: '1px solid var(--tk-line)' }} />
         </div>
@@ -237,7 +238,7 @@ function JobRatingCard({ jobId }) {
   const review = data?.review;
   return (
     <SectionCard title="Forwarder Rating" description="How the forwarder rated this job once it was completed.">
-      {isLoading ? <SkeletonRow variant="review" rows={1} /> : error ? <EmptyState icon="star" title={getApiErrorMessage(error)} /> : review ? (
+      {isLoading ? <SkeletonRow variant="review" rows={1} /> : error ? <LoadError icon="star" what="the review" error={error} compact /> : review ? (
         <div style={{ display: 'grid', gap: 8 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <strong style={{ font: '700 22px/28px var(--tk-font-sans)', color: 'var(--tk-ink-900)' }}>{review.rating.toFixed(1)}</strong>
@@ -246,7 +247,7 @@ function JobRatingCard({ jobId }) {
           {review.comment && <p className={styles.body} style={{ margin: 0 }}>“{review.comment}”</p>}
           <span className="tk-meta">{review.poster} · {review.date}</span>
         </div>
-      ) : <span className="tk-meta">{data ? 'The forwarder hasn’t rated this job yet.' : '—'}</span>}
+      ) : <span className="tk-meta">{data ? 'The forwarder hasn’t rated this job yet.' : <NotAvailable />}</span>}
     </SectionCard>
   );
 }
@@ -257,8 +258,8 @@ function CompanyModal({ poster, open, onClose }) {
       <div style={{ display: 'grid' }}>
         <LabelValue label="Verification" value={poster.verified == null ? '—' : poster.verified ? 'Verified' : 'Unverified'} valueTone={poster.verified == null ? undefined : poster.verified ? 'var(--tk-success)' : 'var(--tk-warning)'} />
         <LabelValue label="Rating" value={poster.rating != null ? `${poster.rating} / 5` : '—'} />
-        <LabelValue label="Jobs posted on Trukkas" value={poster.jobsPosted ?? '—'} />
-        <LabelValue label="Jobs completed" value={poster.jobsCompleted ?? '—'} />
+        <LabelValue label="Jobs posted on Trukkas" value={poster.jobsPosted} />
+        <LabelValue label="Jobs completed" value={poster.jobsCompleted} />
         <LabelValue label="Trust score" value={poster.trustScore != null ? `${poster.trustScore} / 100` : '—'} />
       </div>
     </Modal>
@@ -293,7 +294,7 @@ export function JobDetail({ apiJobId } = {}) {
   const [dispatchOpen, setDispatchOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [companyOpen, setCompanyOpen] = useState(false);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const [saving, setSaving] = useState(false);
   const savingJob = useRef(false);
 
@@ -316,10 +317,10 @@ export function JobDetail({ apiJobId } = {}) {
     return (
       <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
         <PageHeader title={notFound ? 'Job not found' : 'Couldn’t load this job'} crumbs={[{ label: 'Jobs', onClick: () => navigate('/jobs') }, 'Job Details']} />
-        <EmptyState icon="briefcase" title={notFound ? 'This job could not be found' : getApiErrorMessage(error)} description={notFound ? 'It may have been withdrawn by the forwarder.' : undefined}
-          action={notFound
-            ? <Button variant="outline" onClick={() => navigate('/jobs')}>Back to Find Jobs</Button>
-            : <Button variant="outline" icon="refresh-cw" onClick={() => refetch()}>Try Again</Button>} />
+        {notFound
+          ? <EmptyState icon="briefcase" title="This job could not be found" description="It may have been withdrawn by the forwarder."
+              action={<Button variant="outline" onClick={() => navigate('/jobs')}>Back to Find Jobs</Button>} />
+          : <LoadError icon="briefcase" what="this job" error={error} onRetry={() => refetch()} />}
       </div>
     );
   }
@@ -382,10 +383,10 @@ export function JobDetail({ apiJobId } = {}) {
             )}
             <Button variant="outline" icon="link" onClick={() => copyLink(showToast)}>Copy Link</Button>
             <div style={{ position: 'relative' }}>
-              <IconButton icon="ellipsis" tone="outline" size={38} label="More actions" onClick={() => setMoreOpen((v) => !v)} />
+              <IconButton icon="ellipsis" tone="outline" size={38} label="More actions" aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)} />
               {moreOpen && (
-                <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 30 }}>
-                  <DropdownMenu width={210} items={[
+                <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 'var(--tk-z-dropdown)' }}>
+                  <DropdownMenu width={210} label="More actions" onClose={() => setMoreOpen(false)} items={[
                     { label: 'Copy Job ID', icon: 'copy', onClick: copyJobId },
                     { divider: true },
                     { label: 'Report this Job', icon: 'flag', tone: 'danger', onClick: () => { setMoreOpen(false); navigate(`/support/new?jobId=${encodeURIComponent(job.id)}`); } },
@@ -430,13 +431,13 @@ export function JobDetail({ apiJobId } = {}) {
               {job.jobType === 'Port-to-Port'
                 ? <KeyFact icon="anchor" tone="red" label="Drop-off (port · terminal)" value={job.dropoffPlace ?? job.destination} link="View on Map" onLink={openMap} />
                 : <KeyFact icon="map-pin" tone="red" label="Delivery Address" value={job.deliveryAddress ?? job.destination} link="View on Map" onLink={openMap} />}
-              {job.jobType !== 'Port-to-Port' && job.category === 'Container' && <KeyFact icon="undo-2" label="Container Return" value={job.returnAddress ?? '—'} sub="The empty container goes back here" />}
+              {job.jobType !== 'Port-to-Port' && job.category === 'Container' && <KeyFact icon="undo-2" label="Container Return" value={orNA(job.returnAddress)} sub="The empty container goes back here" />}
               <KeyFact icon="calendar" label="TDO Date" value={job.tdoDate ?? job.pickupDate} />
               {!marketplace && <KeyFact icon="calendar-check" label="Estimated Delivery" value={job.deliveryDate} />}
               <KeyFact icon="container" tone="purple" label="Cargo" value={job.category} sub={job.cargoDescription} />
               <KeyFact icon="weight" tone="green" label="Total Weight" value={tonnesLabel(job.weightTonnes)} />
               <KeyFact icon="layers" label={job.category === 'Break-bulk' ? 'Racks' : 'Containers'} value={job.quantity} sub={job.equipment !== '—' ? job.equipment : undefined} />
-              <KeyFact icon="truck" label="Trucks Required" value={job.trucksRequired ?? '—'} />
+              <KeyFact icon="truck" label="Trucks Required" value={orNA(job.trucksRequired)} />
               <KeyFact icon="box" tone="neutral" label="Cargo Value" value={job.cargoValue != null ? amountLabel(job.cargoValue) : 'Not declared'} />
               <KeyFact icon="shield-check" label="Insurance" value={job.insurance && job.insurance !== '—' ? job.insurance : 'Not declared'} />
             </div>
@@ -450,9 +451,9 @@ export function JobDetail({ apiJobId } = {}) {
                 <span className={styles.routeEnd} />
               </div>
               <div className={styles.routeLabels}>
-                <span><strong>{job.origin.split(',')[0]}</strong><small>{job.origin.split(',').slice(1).join(',').trim() || '—'}</small></span>
+                <span><strong>{job.origin.split(',')[0]}</strong><small>{job.origin.split(',').slice(1).join(',').trim() || <NotAvailable />}</small></span>
                 <span style={{ textAlign: 'center' }}><strong style={{ fontWeight: 500 }}>{distanceLabel(job.distanceKm)}</strong><small>{job.estimatedDuration ? `About ${job.estimatedDuration}` : 'Duration —'}</small></span>
-                <span style={{ textAlign: 'right' }}><strong>{shortPlace(job.destination)}</strong><small>{job.destination.split(',').slice(1).join(',').trim() || '—'}</small></span>
+                <span style={{ textAlign: 'right' }}><strong>{shortPlace(job.destination)}</strong><small>{job.destination.split(',').slice(1).join(',').trim() || <NotAvailable />}</small></span>
               </div>
             </SectionCard>
             <SectionCard title="Cargo Description">
@@ -467,19 +468,19 @@ export function JobDetail({ apiJobId } = {}) {
 
           {!marketplace && (
             <SectionCard
-              title={`Trips for this Job (${jobTrips?.length ?? '—'})`}
-              description={`${summary.dispatched ?? '—'} of ${summary.required ?? '—'} trucks dispatched · ${summary.completed ?? '—'} delivered`}
+              title={`Trips for this Job${jobTrips?.length != null ? ` (${jobTrips.length})` : ''}`}
+              description={[when(fraction(summary.dispatched, summary.required), (f) => `${f} trucks dispatched`), when(summary.completed, (n) => `${n} delivered`)].filter(Boolean).join(' · ') || undefined}
               action={job.status === 'In Progress' && job.canDispatch && summary.remaining > 0 && <Button size="sm" icon="plus" onClick={() => setDispatchOpen(true)}>Dispatch Truck</Button>}
               pad="none"
             >
-              {tripsLoading ? <SkeletonRow columns={4} /> : tripsError ? <EmptyState icon="route" title={getApiErrorMessage(tripsError)} /> : jobTrips === null ? <span className="tk-meta">—</span> : jobTrips.length === 0 ? (
+              {tripsLoading ? <SkeletonRow columns={4} /> : tripsError ? <LoadError icon="route" what="trips" error={tripsError} compact /> : jobTrips === null ? <NotAvailable /> : jobTrips.length === 0 ? (
                 <div style={{ padding: 24 }}><EmptyState icon="truck" title="No trucks dispatched yet" description="Dispatch a truck to create the first trip for this job." /></div>
               ) : (
                 <DataTable
                   rows={jobTrips} rowKey={(t) => t.id} onRowClick={(t) => navigate(tripDetailHref(t.id))}
                   columns={[
                     { key: 'id', header: 'Trip ID', render: (t) => <strong style={{ color: 'var(--tk-blue)' }}>{t.number}</strong> },
-                    { key: 'truck', header: 'Truck / Driver', render: (t) => <span style={{ display: 'grid' }}><span>{t.truckPlate}</span><span className="tk-meta">{t.driverName || '—'}</span></span> },
+                    { key: 'truck', header: 'Truck / Driver', render: (t) => <span style={{ display: 'grid' }}><span>{t.truckPlate}</span><span className="tk-meta">{t.driverName || <NotAvailable />}</span></span> },
                     { key: 'dates', header: 'Dates', render: (t) => <span style={{ display: 'grid' }}><span>{t.pickupDate}</span><span className="tk-meta">→ {t.deliveryDate}</span></span> },
                     { key: 'progress', header: 'Progress', render: (t) => <ProgressBar value={t.progress ?? 0} caption={t.progress === null ? '—' : `${t.progress}%`} style={{ minWidth: 110 }} /> },
                     { key: 'status', header: 'Status', render: (t) => <Badge tone={tripHealthTone(tripHealth(t))} dot>{tripHealth(t)}</Badge> },
@@ -512,7 +513,7 @@ export function JobDetail({ apiJobId } = {}) {
               {infoTab === 'documents' && (
                 <div className={styles.docList}>
                   <h4 className={styles.docGroup}>Shared by the forwarder</h4>
-                  {job.documents === null ? <span className="tk-meta">—</span> : job.documents.length === 0 && <span className="tk-meta">The forwarder will share shipping documents once the job is awarded.</span>}
+                  {job.documents === null ? <NotAvailable /> : job.documents.length === 0 && <span className="tk-meta">The forwarder will share shipping documents once the job is awarded.</span>}
                   {job.documents?.map((doc) => (
                     <div key={doc.name}>
                       <Icon name="file-text" size={18} color="var(--tk-blue)" />
@@ -522,8 +523,8 @@ export function JobDetail({ apiJobId } = {}) {
                   ))}
                   {!marketplace && (
                     <>
-                      <h4 className={styles.docGroup}>Trip paperwork ({tripDocs?.length ?? '—'})</h4>
-                      {paperworkLoading ? <SkeletonRow variant="list" rows={3} /> : paperworkError ? <EmptyState icon="file-text" title={getApiErrorMessage(paperworkError)} /> : tripDocs === null ? <span className="tk-meta">—</span> : tripDocs.length === 0 && <span className="tk-meta">Waybills, pickup and delivery notes uploaded on this job’s trips appear here.</span>}
+                      <h4 className={styles.docGroup}>Trip paperwork{tripDocs?.length != null ? ` (${tripDocs.length})` : ''}</h4>
+                      {paperworkLoading ? <SkeletonRow variant="list" rows={3} /> : paperworkError ? <LoadError icon="file-text" what="trip paperwork" error={paperworkError} compact /> : tripDocs === null ? <NotAvailable /> : tripDocs.length === 0 && <span className="tk-meta">Waybills, pickup and delivery notes uploaded on this job’s trips appear here.</span>}
                       {!paperworkLoading && !paperworkError && tripDocs?.map((doc, index) => (
                         <div key={doc.id ?? index}>
                           <Icon name="file-text" size={18} color={doc.status === 'Uploaded' ? 'var(--tk-success)' : 'var(--tk-ink-300)'} />
@@ -541,7 +542,7 @@ export function JobDetail({ apiJobId } = {}) {
                 <div className={styles.additional}>
                   <LabelValue label="Job Type" value={job.jobType} />
                   <LabelValue label="Equipment" value={job.equipment} />
-                  <LabelValue label="Estimated Duration" value={job.estimatedDuration ?? '—'} />
+                  <LabelValue label="Estimated Duration" value={job.estimatedDuration} />
                   <LabelValue label="Payment Terms" value={job.paymentTerms} />
                   <LabelValue label="Negotiable" value={job.negotiable == null ? '—' : job.negotiable ? 'Yes' : 'No'} />
                   <LabelValue label="Posted On" value={job.postedOn} />
@@ -568,7 +569,7 @@ export function JobDetail({ apiJobId } = {}) {
                   {poster.verified && <Badge tone="success" dot>Verified</Badge>}
                 </span>
                 <span className="tk-meta" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Stars rating={poster.rating} /> {poster.rating ?? '—'} ({poster.jobsPosted ?? '—'} jobs)
+                  {poster.rating == null ? <NotAvailable label="No rating yet" /> : <><Stars rating={poster.rating} /> {poster.rating}</>}{poster.jobsPosted != null && ` (${poster.jobsPosted} jobs)`}
                 </span>
               </span>
             </div>
@@ -610,7 +611,6 @@ export function JobDetail({ apiJobId } = {}) {
       <ReceiptModal receipt={receiptOpen ? receiptView(job, earnings, company) : null} open={receiptOpen} onClose={() => setReceiptOpen(false)}
         title="Job Earnings Statement" description={job.number} loading={earningsFetching}
         error={earningsError ? getApiErrorMessage(earningsError) : undefined} onRetry={refetchEarnings} />
-      <Toast message={toast} />
     </div>
   );
 }

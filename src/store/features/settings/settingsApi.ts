@@ -105,7 +105,7 @@ function settingsBankResult(result, bankName, accountNumber) {
     ? mapped : settingsUnavailable('The API did not confirm the selected bank and account number. Reload the payout account before retrying.');
 }
 
-export const settingsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanySettings', 'SettingsNotifications', 'SettingsSessions'] }).injectEndpoints({
+export const settingsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanySettings', 'SettingsNotifications', 'SettingsSessions', 'Profile'] }).injectEndpoints({
   overrideExisting: process.env.NODE_ENV === 'development',
   endpoints: (builder) => ({
     saveSettingsBank: builder.mutation({

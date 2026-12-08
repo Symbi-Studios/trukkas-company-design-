@@ -17,7 +17,7 @@
 /* ---- Toolbar ------------------------------------------------------------- */
 .toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 1.6fr) repeat(2, minmax(140px, 1fr)) auto;
+  grid-template-columns: minmax(220px, 1.6fr) repeat(2, minmax(140px, 1fr)) auto auto;
   gap: 10px;
   align-items: center;
   padding: 14px var(--tk-card-pad);
@@ -28,7 +28,7 @@
   display: grid;
   align-content: center;
   gap: 1px;
-  padding: 0 32px 0 12px;
+  padding: 0 12px;
   border: 1px solid var(--tk-line-strong);
   border-radius: var(--tk-r-md);
   background: var(--tk-surface);
@@ -42,22 +42,20 @@
   color: var(--tk-ink-400);
   font: 500 11px/14px var(--tk-font-sans);
 }
-.filterField select {
+.filterField :global(.tk-select-field) { position: static; min-width: 0; }
+.filterField button[role="combobox"] {
+  position: static;
+  width: 100%;
+  height: auto;
+  min-height: 0;
   padding: 0;
   border: 0;
-  outline: none;
-  appearance: none;
   background: transparent;
-  color: var(--tk-ink-900);
+  box-shadow: none;
   font: 500 13px/18px var(--tk-font-sans);
-  cursor: pointer;
 }
-.filterField > :last-child {
-  position: absolute;
-  right: 10px;
-  top: 15px;
-  pointer-events: none;
-}
+.filterField button[role="combobox"]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.filterField button[role="combobox"]:focus-visible { outline: none; box-shadow: none; }
 .moreFilters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 220px)) auto;
@@ -151,7 +149,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .toolbar {
-    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
   }
   .toolbar > :first-child {
     grid-column: 1 / -1;

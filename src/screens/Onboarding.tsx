@@ -6,8 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import {
-  Badge, Banner, Button, Card, Checkbox, Icon, Logo, SectionCard, Select, TextField,
-} from '../ds';
+  Badge, Banner, Button, Card, Checkbox, Icon, Logo, SectionCard, Select, TextField, NotAvailable } from '../ds';
 import {
   useCheckAccountEmailMutation, useStartAccountRegistrationMutation, useResendAccountCodeMutation,
   useVerifyAccountPhoneMutation, useSignUpAccountMutation, useSaveOnboardingCompanyMutation, useFinishCompanyOnboardingMutation,
@@ -40,7 +39,7 @@ const STEPS = [
   { key: 'documents', label: 'Company documents', icon: 'file-check', optional: true },
   { key: 'trucks', label: 'Add trucks', icon: 'truck', optional: true },
   { key: 'payout', label: 'Payout & PIN', icon: 'landmark', optional: true },
-  { key: 'done', label: 'All set', icon: 'party-popper' },
+  { key: 'done', label: 'All set', icon: 'circle-check' },
 ];
 
 const STATES = [
@@ -394,8 +393,8 @@ export function Onboarding() {
   const checklist = [
     { label: 'Phone verified', done: account?.phoneVerified === true, icon: 'badge-check' },
     { label: 'Company details', done: step >= 4, icon: 'building-2' },
-    { label: `Company documents (${companyComplianceAvailable ? compliance.requiredMet : '—'}/${companyComplianceAvailable ? compliance.requiredTotal : '—'})`, done: companyComplianceAvailable && compliance.complete, icon: 'file-check', to: '/documents' },
-    { label: `Trucks added (${truckData ? trucks.length : '—'})`, done: trucks.length > 0, icon: 'truck', to: '/fleet/new' },
+    { label: `Company documents${companyComplianceAvailable ? ` (${compliance.requiredMet}/${compliance.requiredTotal})` : ''}`, done: companyComplianceAvailable && compliance.complete, icon: 'file-check', to: '/documents' },
+    { label: `Trucks added${truckData ? ` (${trucks.length})` : ''}`, done: trucks.length > 0, icon: 'truck', to: '/fleet/new' },
     { label: 'Payout bank account', done: !!bank, icon: 'landmark', to: '/company-settings?tab=payout' },
     { label: 'Transaction PIN', done: !!security?.pin?.set, icon: 'lock-keyhole', to: '/company-settings?tab=pin' },
   ];
@@ -562,7 +561,7 @@ export function Onboarding() {
                     <li key={t.plate}><Icon name="truck" size={18} color="var(--tk-blue)" /><strong>{t.plate}</strong><span>{t.makeModel}</span><Badge tone="warning">Documents pending</Badge></li>
                   ))}
                 </ul>
-              ) : <p className="tk-meta">{truckData ? 'No trucks added yet.' : '—'}</p>}
+              ) : <p className="tk-meta">{truckData ? 'No trucks added yet.' : <NotAvailable />}</p>}
               <div className={styles.footer}>
                 <Button variant="outline" disabled={busy} onClick={() => go(6)}>{trucks.length ? 'Continue' : 'Skip, add later'}</Button>
                 {trucks.length > 0 && <Button iconRight="arrow-right" disabled={busy} onClick={() => go(6)}>Continue</Button>}

@@ -2,13 +2,14 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { Avatar, Button, Card, EmptyState, Icon, Modal, PageHeader, ProgressBar, SkeletonRow, Tag, Textarea } from '../ds';
+import { Avatar, Button, Card, EmptyState, Icon, Modal, PageHeader, ProgressBar, SkeletonRow, Tag, Textarea, NotAvailable, orNA } from '../ds';
 import { useGetCompanyReviewsQuery, useSaveCompanyReviewReplyMutation, useDeleteCompanyReviewReplyMutation, useLazyExportCompanyReviewsQuery } from '../store/features/reviews/reviewsApi';
 import { EMPTY_REVIEW_SUMMARY } from '../store/features/reviews/reviewContracts';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { useTopBarSearch } from '../pageSearch';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import styles from './RatingsReviews.module.css';
+import { LoadError } from '../components/LoadError';
 
 const scoreLabels = { punctuality: 'Punctuality', communication: 'Communication', professionalism: 'Professionalism' };
 const scoreText = (value) => typeof value === 'number' ? `${value.toFixed(1)} / 5` : '—';
@@ -16,7 +17,7 @@ const feedbackTagStyle = { whiteSpace: 'normal', height: 'auto', minHeight: 'var
 
 function Stars({ rating }) {
   return (
-    <span style={{ display: 'flex', gap: 2 }} aria-label={rating == null ? '—' : `${rating} out of 5`}>
+    <span style={{ display: 'flex', gap: 2 }} aria-label={rating == null ? 'Rating not available' : `${rating} out of 5`}>
       {[1, 2, 3, 4, 5].map((n) => <Icon key={n} name="star" filled size={14} color={rating != null && n <= Math.round(rating) ? 'var(--tk-warning)' : 'var(--tk-line-strong)'} />)}
     </span>
   );
@@ -34,7 +35,7 @@ export function RatingsReviews() {
   const [saveReply, { isLoading: saving }] = useSaveCompanyReviewReplyMutation();
   const [deleteReply, { isLoading: deleting }] = useDeleteCompanyReviewReplyMutation();
   const [exportReviews, { isFetching: exporting }] = useLazyExportCompanyReviewsQuery();
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const acting = useRef(false);
   const downloading = useRef(false);
   const replyFormId = useId();
@@ -82,30 +83,32 @@ export function RatingsReviews() {
       {exportError && <p role="alert" className={styles.error}>{exportError}</p>}
       <div className={styles.layout}>
         <Card className={styles.summary}>
-          <span style={{ font: '700 44px/1 var(--tk-font-sans)', color: 'var(--tk-ink-900)' }}>{summary.average?.toFixed(1) ?? '—'}</span>
+          {isLoading ? <SkeletonRow variant="list" rows={6} /> : <>
+          <span style={{ font: '700 44px/1 var(--tk-font-sans)', color: 'var(--tk-ink-900)' }}>{orNA(summary.average?.toFixed(1))}</span>
           <span style={{ justifySelf: 'center' }}><Stars rating={summary.average} /></span>
-          <span className="tk-meta">Based on {summary.total ?? '—'} reviews</span>
+          <span className="tk-meta">{summary.total == null ? 'Review count not available' : `Based on ${summary.total} reviews`}</span>
           <span className="tk-meta">Company and linked drivers</span>
-          <span style={{ font: '600 13px/18px var(--tk-font-sans)', color: summary.trendVsLastMonth == null ? 'var(--tk-ink-400)' : summary.trendVsLastMonth < 0 ? 'var(--tk-danger)' : 'var(--tk-success)' }}>{summary.trendVsLastMonth == null ? '—' : `${summary.trendVsLastMonth < 0 ? '↓' : '↑'} ${Math.abs(summary.trendVsLastMonth)} from last month`}</span>
+          <span style={{ font: '600 13px/18px var(--tk-font-sans)', color: summary.trendVsLastMonth == null ? 'var(--tk-ink-400)' : summary.trendVsLastMonth < 0 ? 'var(--tk-danger)' : 'var(--tk-success)' }}>{summary.trendVsLastMonth == null ? '' : `${summary.trendVsLastMonth < 0 ? '↓' : '↑'} ${Math.abs(summary.trendVsLastMonth)} from last month`}</span>
           <div style={{ display: 'grid', gap: 10, textAlign: 'left', marginTop: 8 }}>
             {[5, 4, 3, 2, 1].map((stars) => (
               <div key={stars} style={{ display: 'grid', gridTemplateColumns: '30px 1fr 34px', gap: 10, alignItems: 'center' }}>
                 <span className="tk-meta" style={{ display: 'flex', alignItems: 'center', gap: 3 }}>{stars} <Icon name="star" filled size={11} color="var(--tk-warning)" /></span>
                 <ProgressBar value={summary.breakdown[stars] ?? 0} color="var(--tk-warning)" height={8} />
-                <span className="tk-meta">{summary.breakdown[stars] == null ? '—' : `${summary.breakdown[stars]}%`}</span>
+                <span className="tk-meta">{summary.breakdown[stars] == null ? '' : `${summary.breakdown[stars]}%`}</span>
               </div>
             ))}
           </div>
           <div className={styles.scores}>
-            {Object.entries(scoreLabels).map(([key, label]) => <div className={styles.score} key={key}><span>{label}</span><strong>{scoreText(summary.subscores?.[key])}</strong></div>)}
+            {Object.entries(scoreLabels).map(([key, label]) => <div className={styles.score} key={key}><span>{label}</span><strong>{orNA(scoreText(summary.subscores?.[key]))}</strong></div>)}
           </div>
           <div className={styles.tags}>
             <span className={styles.tagsTitle}>Common feedback</span>
-            {summary.topTags == null ? <span className="tk-meta">—</span> : summary.topTags.length === 0 ? <span className="tk-meta">No feedback tags yet.</span> : summary.topTags.map((tag, index) => <Tag key={`${tag.tag}:${index}`} tone="blue" style={feedbackTagStyle}>{tag.tag} · {tag.count ?? '—'}</Tag>)}
+            {summary.topTags == null ? <NotAvailable /> : summary.topTags.length === 0 ? <span className="tk-meta">No feedback tags yet.</span> : summary.topTags.map((tag, index) => <Tag key={`${tag.tag}:${index}`} tone="blue" style={feedbackTagStyle}>{tag.tag} · {orNA(tag.count)}</Tag>)}
           </div>
+          </>}
         </Card>
         <div className={styles.reviews}>
-          {isLoading ? <Card><SkeletonRow variant="review" rows={3} /></Card> : error ? <Card><EmptyState icon="star" title={getApiErrorMessage(error)} /></Card> : visible.length === 0 && <Card><EmptyState icon="star" title="No reviews match your search" /></Card>}
+          {isLoading ? <Card><SkeletonRow variant="review" rows={3} /></Card> : error ? <Card><LoadError icon="star" what="reviews" error={error} /></Card> : visible.length === 0 && <Card><EmptyState icon="star" title="No reviews match your search" /></Card>}
           {visible.map((r) => (
             <Card key={r.id} style={{ display: 'grid', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -144,12 +147,11 @@ export function RatingsReviews() {
           : <Button type="submit" form={replyFormId} disabled={busy || !reply.trim() || reply.length > 1000 || reply.trim() === dialog?.review.reply?.text}>{saving ? 'Saving…' : dialog?.review.reply ? 'Save Changes' : 'Post Reply'}</Button>}</>}>
         {dialog && <>
           <div className={styles.context}><strong className={styles.replyTitle}>{dialog.review.poster}</strong><span className="tk-meta">{dialog.review.jobId}</span><Stars rating={dialog.review.rating} /><p className={styles.comment}>{dialog.review.comment}</p></div>
-          {dialog.mode === 'delete' ? <div className={styles.reply}><p className={styles.comment}>{dialog.review.reply?.text ?? '—'}</p></div>
+          {dialog.mode === 'delete' ? <div className={styles.reply}><p className={styles.comment}>{orNA(dialog.review.reply?.text)}</p></div>
             : <form id={replyFormId} onSubmit={submitReply}><Textarea label="Public Reply" autoFocus rows={5} maxLength={1000} value={reply} disabled={busy} onChange={(event) => setReply(event.target.value)} /></form>}
           {replyError && <p role="alert" className={styles.error} style={{ marginTop: 12 }}>{replyError}</p>}
         </>}
       </Modal>
-      <Toast message={toast} />
     </div>
   );
 }

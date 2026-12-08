@@ -1,5 +1,5 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
-import { Icon, MapPanel } from '../ds';
+import { Icon, MapPanel, orNA } from '../ds';
 import { osmDirectionsUrl, osmEmbedUrl, positionAlong } from '../domain/geo';
 import { estimateDuration, shortPlace } from '../domain/trips';
 import styles from './RouteMap.module.css';
@@ -49,8 +49,8 @@ export function RouteMap({
       </span>
       {(distanceKm != null || showUnavailableDistance) && (
         <span style={{ ...chip, right: 10, bottom: 26, textAlign: 'center' }}>
-          {typeof distanceKm === 'number' && Number.isFinite(distanceKm) ? `~ ${distanceKm.toLocaleString()} km` : '—'}
-          <span style={{ font: '400 11px/14px var(--tk-font-sans)', color: 'var(--tk-ink-500)' }}>{duration === undefined ? estimateDuration(distanceKm) : duration ?? '—'}</span>
+          {typeof distanceKm === 'number' && Number.isFinite(distanceKm) ? `~ ${distanceKm.toLocaleString()} km` : 'Distance not available'}
+          <span style={{ font: '400 11px/14px var(--tk-font-sans)', color: 'var(--tk-ink-500)' }}>{orNA(duration === undefined ? estimateDuration(distanceKm) : duration)}</span>
         </span>
       )}
       {truckLabel && (

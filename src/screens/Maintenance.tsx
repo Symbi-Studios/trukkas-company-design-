@@ -13,10 +13,11 @@ import { MaintenanceModal } from '../components/MaintenanceModal';
 import { MaintenanceActionModal, MaintenanceExportButton } from '../components/MaintenanceActions';
 import { BlockedTrucks, RequirementList } from '../components/MaintenanceCompliance';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
-import { Toast, useToast } from '../components/Toast';
+import { useToast } from '../components/Toast';
 import { syncTopBarSearch } from '../pageSearch';
 import { fleetDetailHref } from '../domain/fleetLinks';
 import { formatNaira } from '../mock/format';
+import { LoadError } from '../components/LoadError';
 
 const STATUS_OPTIONS = ['All Status', 'Overdue', 'Awaiting Approval', 'Scheduled', 'In Progress', 'Awaiting Verification', 'Completed', 'Verified', 'Declined', 'Cancelled'];
 const ORDER = { Overdue: 0, 'In Progress': 1, Scheduled: 2, 'Awaiting Approval': 3, 'Awaiting Verification': 4 };
@@ -26,14 +27,14 @@ export function Maintenance() {
   const { currentData: maintenanceData, error, isLoading } = useGetFleetMaintenanceQuery(undefined, { refetchOnMountOrArgChange: true });
   const maintenance = error ? undefined : maintenanceData?.records;
   const { currentData: fleet, error: trucksError, isLoading: trucksLoading } = useGetFleetQuery(undefined, { refetchOnMountOrArgChange: true });
-  const { currentData: eligibility, error: eligibilityError } = useGetFleetEligibilityQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { currentData: eligibility, error: eligibilityError, isLoading: eligibilityLoading } = useGetFleetEligibilityQuery(undefined, { refetchOnMountOrArgChange: true });
   const requirementsQuery = useGetFleetRequirementsQuery(undefined, { refetchOnMountOrArgChange: true });
   const requirements = requirementsQuery.error ? undefined : requirementsQuery.currentData;
   const trucks = trucksError ? [] : fleet ?? [];
   const records = maintenance ?? [];
   const [tab, setTab] = useState('due');
   const [action, setAction] = useState(null);
-  const [toast, showToast] = useToast();
+  const showToast = useToast();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
   const [schedule, setSchedule] = useState(null);
@@ -69,10 +70,10 @@ export function Maintenance() {
       />
       <BlockedTrucks eligibility={eligibility} error={eligibilityError} onSchedule={scheduleFor} onOpen={(view) => navigate(fleetDetailHref(view.truckId, 'maintenance'))} />
       <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-        <StatCard icon="circle-check" tint="green" label="Ready for Jobs" value={ready} caption={views ? `of ${views.length} trucks` : undefined} />
-        <StatCard icon="lock-keyhole" tint="red" label="Blocked from Jobs" value={blocked} caption="Maintenance or restriction" />
-        <StatCard icon="triangle-alert" tint="amber" label="Overdue Services" value={statusCount(['Overdue'])} caption={dueSoon != null ? `${dueSoon} more due soon` : undefined} />
-        <StatCard icon="hourglass" tint="blue" label="Waiting on Trukkas" value={statusCount(['Awaiting Approval', 'Awaiting Verification'])} caption="Approval or verification" />
+        <StatCard loading={eligibilityLoading} icon="circle-check" tint="green" label="Ready for Jobs" value={ready} caption={views ? `of ${views.length} trucks` : undefined} />
+        <StatCard loading={eligibilityLoading} icon="lock-keyhole" tint="red" label="Blocked from Jobs" value={blocked} caption="Maintenance or restriction" />
+        <StatCard loading={isLoading} icon="triangle-alert" tint="amber" label="Overdue Services" value={statusCount(['Overdue'])} caption={dueSoon != null ? `${dueSoon} more due soon` : undefined} />
+        <StatCard loading={isLoading} icon="hourglass" tint="blue" label="Waiting on Trukkas" value={statusCount(['Awaiting Approval', 'Awaiting Verification'])} caption="Approval or verification" />
       </section>
       <Tabs
         value={tab}
@@ -94,7 +95,7 @@ export function Maintenance() {
             <SearchField style={{ flex: 1, minWidth: 220 }} placeholder="Search maintenance, trucks, service type..." value={query} onChange={(e) => { setQuery(e.target.value); syncTopBarSearch(e.target.value); }} />
             <Select value={statusFilter} options={STATUS_OPTIONS} onChange={(e) => setStatusFilter(e.target.value)} style={{ width: 210 }} />
           </div>
-          {isLoading ? <SkeletonRow columns={6} /> : error ? <EmptyState icon="wrench" title={getApiErrorMessage(error)} /> : filtered.length === 0 ? (
+          {isLoading ? <SkeletonRow columns={6} /> : error ? <LoadError icon="wrench" what="maintenance records" error={error} /> : filtered.length === 0 ? (
             <EmptyState icon="wrench" title="No maintenance records" />
           ) : (
             <DataTable
@@ -133,7 +134,6 @@ export function Maintenance() {
         />
       )}
       {action && <MaintenanceActionModal key={action.kind + '-' + action.record.id} record={action.record} action={action.kind} onClose={() => setAction(null)} onDone={(message) => { setAction(null); showToast(message); }} />}
-      <Toast message={toast} />
     </div>
   );
 }

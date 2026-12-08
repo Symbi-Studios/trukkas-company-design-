@@ -44,7 +44,7 @@ export function EarningsWallet() {
 
   return (
     <div style={{ display: 'grid', gap: 'var(--tk-grid-gap)' }}>
-      <PageHeader title="Earnings & Wallet" description="Job payments are held in escrow and released to your wallet: 30% at pickup, 70% after proof of delivery." actions={<Button icon="banknote" onClick={() => setWithdrawOpen(true)}>Withdraw to Bank</Button>} />
+      <PageHeader title="Earnings & Wallet" description="Job payments are held in escrow and released to your wallet per truck: 20% when the trip starts, 50% after pickup and 30% when the container is returned." actions={<Button icon="banknote" onClick={() => setWithdrawOpen(true)}>Withdraw to Bank</Button>} />
       <section className="tk-money-stats">
         <StatCard icon="wallet" tint="green" label="Wallet Balance" value={metric(walletLoading, walletError ? null : wallet.available)} caption="Available balance" />
         <StatCard icon="lock-keyhole" tint="purple" label="Held in Escrow" value={metric(earningsLoading, earningsError ? null : earnings.heldInEscrow)} caption={`${earningsError ? '—' : earnings.heldJobs ?? '—'} active job(s) · released as trips progress`} />

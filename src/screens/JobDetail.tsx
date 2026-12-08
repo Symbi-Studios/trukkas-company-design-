@@ -30,7 +30,7 @@ import { JobLoadAssignments } from '../components/JobLoadAssignments';
 import { RouteMap } from '../components/RouteMap';
 import { Toast, copyLink, useToast } from '../components/Toast';
 import { ReassignDriverModal } from '../components/TripStageCard';
-import { LoadList, Stars, tonnesLabel } from './Jobs';
+import { LoadList, Stars, tonnesLabel, trucksNeededLabel } from './Jobs';
 import styles from './JobDetail.module.css';
 
 const amountLabel = (value) => typeof value === 'number' && Number.isFinite(value) ? formatNaira(value) : '—';
@@ -80,7 +80,7 @@ function MyBidCard({ job, onToast }) {
       <div style={{ display: 'grid', gap: 10 }}>
         <span style={{ font: '700 26px/1 var(--tk-font-sans)', color: 'var(--tk-ink-900)' }}>{amountLabel(job.myBid.amount)}</span>
         <span className="tk-meta">
-          Whole job{job.trucksRequired > 1 ? ` · all ${job.trucksRequired} trucks` : ''} · Submitted {job.myBid.submittedAt}
+          {job.myBid.truckCount != null ? `${job.myBid.truckCount} ${job.myBid.truckCount === 1 ? 'truck' : 'trucks'}${job.myBid.pricePerTruck != null ? ` × ${amountLabel(job.myBid.pricePerTruck)}` : ''}` : '—'} · Submitted {job.myBid.submittedAt}
           {job.myBid.expiresLabel ? ` · Expires ${job.myBid.expiresLabel} if not accepted` : ''}
         </span>
         {job.bidSlots?.remaining != null && <span className="tk-meta">{job.bidSlots.remaining} of {job.bidSlots.max ?? 3} bids left on this job. Withdrawing uses this bid up.</span>}
@@ -108,7 +108,7 @@ function DispatchCard({ job, summary, onDispatch, onReassign }) {
           color={done ? 'var(--tk-success)' : 'var(--tk-blue)'}
         />
         <div className={styles.miniGrid}>
-          <LabelValue layout="stack" label="Agreed price (whole job)" value={amountLabel(job.contractValue)} />
+          <LabelValue layout="stack" label="Agreed price" value={amountLabel(job.contractValue)} />
           <LabelValue layout="stack" label="Loads assigned" value={job.load ? `${job.loadAssigned ?? job.load.filter((i) => i.assignment).length} of ${job.loadTotal ?? job.load.length}` : '—'} />
           <LabelValue layout="stack" label="Delivered" value={`${summary.completed ?? '—'} of ${summary.required ?? '—'}`} />
           <LabelValue layout="stack" label="Still to dispatch" value={summary.remaining ?? '—'} valueTone={summary.remaining == null ? undefined : summary.remaining ? 'var(--tk-warning)' : 'var(--tk-success)'} />
@@ -387,7 +387,7 @@ export function JobDetail({ apiJobId } = {}) {
         <span>{job.number}</span>
         <span>Posted {job.postedAgo || job.postedOn}</span>
         {marketplace && job.offerCount != null && <span>{job.offerCount} offer{job.offerCount === 1 ? '' : 's'} so far</span>}
-        {job.trucksRequired > 1 && <span className={styles.trucksMeta}><Icon name="truck" size={14} /> {job.trucksRequired} trucks required</span>}
+        {job.trucksRequired > 1 && <span className={styles.trucksMeta}><Icon name="truck" size={14} /> {marketplace ? trucksNeededLabel(job) : `${job.trucksRequired} trucks required`}</span>}
       </div>
 
       <div className={styles.layout}>

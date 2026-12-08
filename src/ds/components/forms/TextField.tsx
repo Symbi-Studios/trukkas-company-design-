@@ -16,10 +16,13 @@ const input = { flex: 1, border: 0, outline: 'none', background: 'transparent',
 
 export function TextField({ label, required, hint, error, icon, suffix, disabled, style, ...rest }: TextFieldProps) {
   const [f, setF] = React.useState(false);
+  const [revealed, setRevealed] = React.useState(false);
   if (rest.type === 'date' || rest.type === 'month') {
     const { type, ...dateProps } = rest;
     return <DatePicker {...dateProps} mode={type === 'month' ? 'month' : 'date'} label={label} required={required} hint={hint} error={error} icon={icon} suffix={suffix} disabled={disabled} style={style} />;
   }
+  // Every password field gets a show/hide toggle, so people can check what they typed.
+  const isPassword = rest.type === 'password';
   return (
     <label className="tk-field" style={{ display: 'grid', gap: 6, ...style }}>
       {label && (
@@ -30,7 +33,14 @@ export function TextField({ label, required, hint, error, icon, suffix, disabled
       <div style={shell(!!error, f, disabled)}>
         {icon && <Icon name={icon} size={16} color="var(--tk-ink-300)" />}
         <input disabled={disabled} onFocus={() => setF(true)} onBlur={() => setF(false)}
-               {...rest} style={input} />
+               {...rest} type={isPassword && revealed ? 'text' : rest.type} style={input} />
+        {isPassword && (
+          <button type="button" disabled={disabled} aria-label={revealed ? 'Hide password' : 'Show password'} aria-pressed={revealed}
+            onClick={(event) => { event.preventDefault(); setRevealed((value) => !value); }}
+            style={{ display: 'grid', placeItems: 'center', width: 28, height: 28, margin: '0 -6px 0 0', padding: 0, border: 0, borderRadius: 'var(--tk-r-sm)', background: 'transparent', color: 'var(--tk-ink-400)', cursor: disabled ? 'default' : 'pointer' }}>
+            <Icon name={revealed ? 'eye-off' : 'eye'} size={16} />
+          </button>
+        )}
         {suffix}
       </div>
       {(error || hint) && (

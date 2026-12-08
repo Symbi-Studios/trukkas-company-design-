@@ -44,6 +44,18 @@ export interface BiddingView {
   bidSlots: { used: number | null; remaining: number | null; max: number | null };
 }
 
+/**
+ * How many trucks a company may bid with, from the API's numbers: at least the minimum, and at most
+ * the per-bid maximum, its free trucks that fit the job, and the trucks the job still needs.
+ * Null when the API hasn't sent every number, so the form can't guess.
+ */
+export function bidTruckLimits(bidding: BiddingView | null) {
+  if (!bidding || bidding.currency !== 'NGN') return null;
+  const { minimumBidTrucks: min, maximumBidTrucks: max, eligibleAvailableTrucks: eligible, remainingTrucks: remaining } = bidding;
+  if (![min, max, eligible, remaining].every((n) => Number.isSafeInteger(n) && n >= 0) || min < 1) return null;
+  return { min, max, eligible, remaining, cap: Math.min(max, eligible, remaining) };
+}
+
 export function bidView(bid) {
   if (!text(bid?.id)) return null;
   return { id: bid.id, amount: bid.currency === 'NGN' ? number(bid.totalAmount) ?? decimal(bid.amount) : bid.currency == null ? decimal(bid.amount) : null, truckCount: count(bid.truckCount), pricePerTruck: bid.currency === 'NGN' ? number(bid.pricePerTruck) : null, message: text(bid.message), submittedAt: stamp(bid.createdAt), expiresAt: text(bid.expiresAt), expiresLabel: instant(bid.expiresAt) ? new Intl.DateTimeFormat('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }).format(instant(bid.expiresAt)) : null, canWithdraw: bool(bid.actions?.canWithdraw), status: text(bid.status) };
@@ -152,7 +164,7 @@ export function jobView(value, context = 'detail', bid = null) {
     origin: origin ?? '—', destination: destination ?? '—', routeCoordinates: { origin: coordinates(job.route?.origin), destination: coordinates(job.route?.destination) },
     category, categories, cargoType: cargoDescription ?? category, equipment: equipment?.length ? equipment.join(', ') : '—',
     quantity: containers ? containers.length : '—', weightKg: tons === null ? null : tons * 1000,
-    pickupDate: dateLabel(terms?.pickupDate ?? job.tdoDate), deliveryDate: dateLabel(terms?.deliveryDate), tripType: label(terms?.tripType, types), insurance: text(job.insurance) ?? '—', paymentTerms: 'Escrow · 30% at pickup, 70% on completion',
+    pickupDate: dateLabel(terms?.pickupDate ?? job.tdoDate), deliveryDate: dateLabel(terms?.deliveryDate), tripType: label(terms?.tripType, types), insurance: text(job.insurance) ?? '—', paymentTerms: 'Escrow · 20% at trip start, 50% after pickup, 30% on container return',
     cargoValue: job.cargoCurrency === 'NGN' ? number(job.cargoValue) : null, budget: listedFare,
     contractValue: decimal(job.agreedPrice) ?? myBid?.amount ?? listedFare,
     trucksRequired: bidding?.totalTrucks ?? count(requirements?.trucksRequired) ?? count(job.requiredTrucks), bidding, negotiable: bool(terms?.negotiable), saved: bool(job.saved),

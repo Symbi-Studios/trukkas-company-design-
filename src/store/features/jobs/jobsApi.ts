@@ -1,7 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 import { baseApi, unwrapApiResponseData } from '../../api/baseApi';
 import { validMoneyAmount } from '../../../domain/money';
-import { count, earningsView, jobReviewView, jobView, lifetimeEarningsView, paperworkView, rows, text } from './jobContracts';
+import { bidTruckLimits, count, earningsView, jobReviewView, jobView, lifetimeEarningsView, paperworkView, rows, text } from './jobContracts';
 import type { BiddingView } from './jobContracts';
 
 interface SubmitCountedBid {
@@ -205,14 +205,15 @@ export const jobsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyJobs', '
       async queryFn({ jobId, truckCount, priceMode, pricePerTruck, bidding, idempotencyKey }: SubmitCountedBid, api, _options, baseQuery) {
         const blocked = signedIn(api); if (blocked) return blocked;
         baseQuery = companyQuery(api, baseQuery);
-        if (!text(jobId) || !bidding || bidding.awardMode !== 'WHOLE_JOB' || bidding.currency !== 'NGN' || bidding.canBid !== true) return unavailable('Bidding is unavailable. Reload the job and try again.');
-        if (!Number.isSafeInteger(truckCount) || truckCount < 1 || !Number.isSafeInteger(bidding.minimumBidTrucks) || !Number.isSafeInteger(bidding.maximumBidTrucks) || !Number.isSafeInteger(bidding.remainingTrucks) || !Number.isSafeInteger(bidding.eligibleAvailableTrucks)
-          || truckCount < bidding.minimumBidTrucks || truckCount > bidding.maximumBidTrucks || truckCount !== bidding.remainingTrucks || truckCount > bidding.eligibleAvailableTrucks) return unavailable('Check the number of available trucks and try again.');
+        const limits = bidTruckLimits(bidding);
+        if (!text(jobId) || !limits || bidding.canBid !== true) return unavailable('Bidding is unavailable. Reload the job and try again.');
+        if (!Number.isSafeInteger(truckCount) || truckCount < limits.min || truckCount > limits.cap) return unavailable('Check the number of trucks and try again.');
         if (!['ACCEPT_LISTED', 'COUNTER'].includes(priceMode)) return unavailable('Choose a price for this bid.');
-        if (priceMode === 'ACCEPT_LISTED' && (!text(bidding.priceVersion) || bidding.listedPricePerTruck == null || bidding.listedTotal == null)) return unavailable('The forwarder’s offer is unavailable. Reload the job.');
+        if (priceMode === 'ACCEPT_LISTED' && (!text(bidding.priceVersion) || bidding.listedPricePerTruck == null)) return unavailable('The forwarder’s offer is unavailable. Reload the job.');
         if (priceMode === 'COUNTER' && (!validMoneyAmount(pricePerTruck) || Number(pricePerTruck) < 1 || !Number.isSafeInteger(Math.round(Number(pricePerTruck) * 100)) || (bidding.minPerTruck != null && Number(pricePerTruck) < bidding.minPerTruck) || (bidding.maxPerTruck != null && Number(pricePerTruck) > bidding.maxPerTruck))) return unavailable('Enter a valid price per truck within the allowed range.');
         const price = priceMode === 'COUNTER' ? Number(pricePerTruck) : bidding.listedPricePerTruck;
-        const expectedTotal = priceMode === 'COUNTER' ? Math.round(price * 100) * truckCount : Math.round(bidding.listedTotal * 100);
+        // A bid can cover fewer trucks than the job lists, so the total is always trucks × price per truck.
+        const expectedTotal = Math.round(price * 100) * truckCount;
         if (!Number.isSafeInteger(expectedTotal)) return unavailable('Enter a valid total bid.');
         const body = priceMode === 'COUNTER' ? { truckCount, priceMode, pricePerTruck: price } : { truckCount, priceMode, priceVersion: bidding.priceVersion };
         const headers = typeof idempotencyKey === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(idempotencyKey) ? { 'x-idempotency-key': idempotencyKey } : undefined;

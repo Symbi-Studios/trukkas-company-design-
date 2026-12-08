@@ -89,7 +89,7 @@ function JobRow({ job, selected, saving, onSelect, onOpen, onSave }) {
           <span>{tonnesLabel(job.weightTonnes)}</span>
           <span>{job.jobType}</span>
           <span>{job.equipment}</span>
-          {job.trucksRequired > 1 && <span className={styles.trucks}><Icon name="truck" size={13} /> {job.trucksRequired} trucks</span>}
+          {job.trucksRequired > 1 && <span className={styles.trucks}><Icon name="truck" size={13} /> {trucksNeededLabel(job)}</span>}
         </div>
       </div>
       <div className={`${styles.jobFact} ${styles.pickupFact}`}><span>TDO date</span><strong>{job.tdoDate ?? job.pickupDate}</strong></div>
@@ -134,6 +134,7 @@ export function jobFacts(job) {
     ...(!portToPort && job.category === 'Container' ? [['Container Return', job.returnAddress ?? '—']] : []),
     ['TDO Date', job.tdoDate ?? job.pickupDate],
     ['Trucks Required', job.trucksRequired ?? '—'],
+    ...(job.trucksRequired > 1 && job.bidding?.remainingTrucks != null ? [['Trucks Still Needed', job.bidding.remainingTrucks]] : []),
     ['Distance', typeof job.distanceKm === 'number' ? `~${job.distanceKm.toLocaleString('en-NG')} km${job.estimatedDuration ? ` · ${job.estimatedDuration}` : ''}` : '—'],
     ['Total Weight', tonnesLabel(job.weightTonnes)],
     ['Cargo Value', job.cargoValue != null ? formatNaira(job.cargoValue) : 'Not declared'],
@@ -165,7 +166,7 @@ function JobInspector({ job, onClose, onBid, onOpen, onShare, onDecline }) {
       </div>
       <div className={styles.inspectorTitle}>
         <h2>{jobTitle(job)}</h2>
-        <span>{job.number}{job.trucksRequired > 1 ? ` · ${job.trucksRequired} trucks` : ''}</span>
+        <span>{job.number}{job.trucksRequired > 1 ? ` · ${trucksNeededLabel(job)}` : ''}</span>
         <div className={styles.route} style={{ marginTop: 10, fontSize: 14 }}>
           <Icon name="map-pin" size={16} color="var(--tk-blue)" /> {job.pickupPlace ?? job.origin}
           <Icon name="arrow-right" size={14} color="var(--tk-ink-400)" />
@@ -254,12 +255,18 @@ function BidModal({ job, open, onClose, onDone }) {
   );
 }
 
+/** "7 of 10 trucks needed" once the API says how many are covered, else "10 trucks". */
+export function trucksNeededLabel(job) {
+  const remaining = job.bidding?.remainingTrucks;
+  return remaining != null && remaining < job.trucksRequired ? `${remaining} of ${job.trucksRequired} trucks needed` : `${job.trucksRequired} trucks`;
+}
+
 export function HowItWorksModal({ open, onClose }) {
   const steps = [
     ['search', 'Find a job', 'Browse verified haulage requests from forwarders and exporters, filter by route, cargo and weight.'],
-    ['send', 'Place a bid', 'Bid for the whole job, covering every truck it needs, or accept the forwarder’s offer. You can bid up to 3 times per job.'],
+    ['send', 'Place a bid', 'Choose how many of your free trucks to supply, then accept the forwarder’s price per truck or offer your own. Other companies can cover the rest.'],
     ['truck', 'Dispatch your drivers', 'Pick a lead driver for the trip, then give each container or rack to a driver and truck.'],
-    ['wallet', 'Deliver and get paid', 'Payment sits in escrow: 30% is released at pickup and 70% on completion, with no fee taken.'],
+    ['wallet', 'Deliver and get paid', 'Each truck is paid from escrow on its own: 20% when the trip starts, 50% after pickup and 30% when the container is returned, minus the Trukkas fee.'],
   ];
   return (
     <Modal open={open} onClose={onClose} title="How it works" width={520} footer={<Button onClick={onClose}>Got it</Button>}>

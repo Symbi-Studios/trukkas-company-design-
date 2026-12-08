@@ -57,6 +57,8 @@ export function NotificationLiveUpdates() {
         timer = undefined;
         if (!current()) return;
         dispatch(notificationsApi.util.invalidateTags(['Notifications', 'CompanyDashboard']));
+        // Announcements arrive as notifications; refresh the Announcements tab and banner too.
+        dispatch(baseApi.util.invalidateTags(['CompanyAnnouncements'] as never));
         dispatch(jobsApi.util.invalidateTags(['CompanyJobs']));
       }, 200);
     };

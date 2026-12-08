@@ -14,6 +14,7 @@ import { Transactions } from './screens/Transactions';
 import { ReportsAnalytics } from './screens/ReportsAnalytics';
 import { RatingsReviews } from './screens/RatingsReviews';
 import { NotificationCenter } from './screens/NotificationCenter';
+import { Messages } from './screens/Messages';
 import { Support } from './screens/Support';
 import { CompanySettings } from './screens/CompanySettings';
 import { Profile } from './screens/Profile';
@@ -35,6 +36,7 @@ const screens = {
   transactions: Transactions,
   analytics: ReportsAnalytics,
   'ratings-reviews': RatingsReviews,
+  messages: Messages,
   notifications: NotificationCenter,
   support: Support,
   'company-settings': CompanySettings,

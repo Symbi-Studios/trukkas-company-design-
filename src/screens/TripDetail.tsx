@@ -3,7 +3,7 @@
 
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useNavigate, useParams } from '../router';
+import { Link, useNavigate, useParams } from '../router';
 import {
   Avatar, Badge, Button, Card, DataTable, DropdownMenu, EmptyState, Icon, IconButton, LabelValue, MessageBubble,
   PageHeader, SectionCard, Select, SkeletonRow, SplitButton, StatCard, Tabs, Textarea, TextField, useConfirm, NotAvailable, orNA } from '../ds';
@@ -308,7 +308,8 @@ function CommunicationSection({ trip, onToast }) {
     finally { submitting.current = false; }
   }
   return (
-    <SectionCard title="Communication" description={`Private messages between your company and ${driverName} about ${trip.number}. Forwarders can’t see or join this conversation.`}>
+    <SectionCard title="Communication" description={`Private messages between your company and ${driverName} about ${trip.number}. Forwarders can’t see or join this conversation.`}
+      action={trip.driverAssigned === true ? <Link to={`/messages?trip=${encodeURIComponent(trip.id)}`}>Open in Messages</Link> : undefined}>
       {isFetching && !messages ? <SkeletonRow variant="list" rows={3} /> : messageError && !messages ? <LoadError icon="messages-square" what="messages" error={messageError} /> : messages === undefined ? <NotAvailable /> : messages.length === 0 ? <EmptyState icon="messages-square" title="No messages yet" description="Start the conversation with your driver." /> : (
         <div>
           {messages.map((m, i) => (

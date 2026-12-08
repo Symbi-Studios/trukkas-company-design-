@@ -31,6 +31,7 @@ export const NAV = [
   {
     section: 'Communication',
     items: [
+      { id: 'messages', icon: 'messages-square', label: 'Messages' },
       { id: 'notifications', icon: 'bell', label: 'Notifications' },
       { id: 'support', icon: 'life-buoy', label: 'Support' },
     ],
@@ -57,6 +58,7 @@ export const SEARCH_PLACEHOLDER = {
   payouts: 'Search payouts, trips, references...',
   transactions: 'Search transactions by reference or description...',
   'ratings-reviews': 'Search reviews by job, driver, forwarder...',
+  messages: 'Search drivers or trips...',
   notifications: 'Search notifications...',
   support: 'Search support tickets and help guides...',
   'support-guides': 'Search help guides...',

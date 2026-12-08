@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   AppShell,
   CompanySwitcher,
+  CountBadge,
   Sidebar,
   SidebarNavItem,
   SidebarSectionLabel,
@@ -20,6 +21,8 @@ import { setActiveCompany, clearSession } from "./store/features/auth/authSlice"
 import { baseApi } from "./store/api/baseApi";
 import { AppLoadingScreen } from "./components/AppLoadingScreen";
 import { ToastHost } from "./components/Toast";
+import { AnnouncementBanner } from "./components/AnnouncementBanner";
+import { useGetMessageUnreadCountQuery } from "./store/features/messages/messagesApi";
 import { useGetPayoutRecordsQuery } from "./store/features/payouts/payoutsApi";
 import { useGetAvailableJobsQuery, useGetJobDetailQuery, useGetMyJobsQuery } from "./store/features/jobs/jobsApi";
 import { onScreenSearch } from "./pageSearch";
@@ -63,6 +66,11 @@ export function CompanyShell({ children }) {
   });
   const company = account ? { id: account.companyIds[0], name: account.companyName } : null;
   const unreadCount = notificationCount ?? null;
+  const { currentData: unreadMessages } = useGetMessageUnreadCountQuery(undefined, {
+    skip: !account || loggingOut || PUBLIC_ROUTES.has(pathname),
+    pollingInterval: 60_000,
+    skipPollingIfUnfocused: true,
+  });
   const router = useRouter();
   const [routeJobId, setRouteJobId] = React.useState(null);
   const { currentData: routeJob } = useGetJobDetailQuery(routeJobId, { skip: !account || loggingOut || !routeJobId || PUBLIC_ROUTES.has(pathname) });
@@ -172,6 +180,7 @@ export function CompanyShell({ children }) {
               label={item.label}
               active={item.id === activeId}
               href={"/" + item.id}
+              badge={item.id === "messages" && unreadMessages ? <CountBadge count={unreadMessages} tone="blue" /> : undefined}
             />
           ))}
         </React.Fragment>
@@ -216,6 +225,7 @@ export function CompanyShell({ children }) {
       <React.Suspense fallback={null}><JobNavigationObserver pathname={pathname} onChange={setRouteJobId} /></React.Suspense>
       <NotificationLiveUpdates />
       <ToastHost />
+      <AnnouncementBanner skip={!account || loggingOut} />
       {children}
     </AppShell>
   );

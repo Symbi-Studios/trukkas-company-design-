@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Button, IconButton, LabelValue, TextField, useConfirm, orNA } from '../ds';
+import { Banner, Button, IconButton, LabelValue, TextField, useConfirm } from '../ds';
 import { useSubmitMultiTruckBidMutation } from '../store/features/jobs/jobsApi';
 import { validMoneyAmount } from '../domain/money';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
@@ -21,17 +21,85 @@ const money = (value) => (typeof value === 'number' && Number.isFinite(value) ? 
 const trucksLabel = (n) => `${n} ${n === 1 ? 'truck' : 'trucks'}`;
 const PAYMENT_NOTE = 'Paid per truck from escrow: 20% when the trip starts, 50% after pickup and 30% when the container is returned, each minus the Trukkas fee.';
 
+/** "₦1 – ₦2", or one end when only one is known; null (shown as Not available) when neither is. */
+function rangeLabel(low, high, suffix = '') {
+  if (low == null && high == null) return null;
+  const text = low != null && high != null ? `${money(low)} – ${money(high)}` : low != null ? `From ${money(low)}` : `Up to ${money(high)}`;
+  return text + suffix;
+}
+
 /** The pricing a trucker needs before bidding on a one-truck job: the forwarder's offer, Trukkas's recommended fare and the allowed range. */
 export function BidPricing({ job }) {
   const bidding = job.bidding;
   const low = bidding?.minPerTruck ?? job.bidBounds?.[0] ?? null;
   const high = bidding?.maxPerTruck ?? job.bidBounds?.[1] ?? null;
+  const offer = bidding?.listedPricePerTruck ?? job.budget;
+  const recommended = job.recommendedFarePerTruck ?? job.recommendedFare;
   return (
     <div style={summaryBox}>
-      <LabelValue label="Forwarder’s offer" value={money(bidding?.listedPricePerTruck ?? job.budget)} />
-      {job.recommendedFare != null && <LabelValue label="Trukkas recommended fare" value={money(job.recommendedFare)} />}
-      <LabelValue label="Allowed bid range" value={low == null && high == null ? '—' : `${money(low)} – ${money(high)}`} />
+      <LabelValue label="Forwarder’s offer" value={offer == null ? null : money(offer)} />
+      {recommended != null && <LabelValue label="Trukkas recommended fare" value={money(recommended)} />}
+      <LabelValue label="Allowed bid range" value={rangeLabel(low, high)} />
     </div>
+  );
+}
+
+/**
+ * How the forwarder's offer compares with Trukkas's recommended fare, said under the price field.
+ * The allowed range follows the offer (70–150% of it), not the recommended fare, so when the
+ * recommended fare is out of reach the note says how high a bid can go instead.
+ */
+function FareNote({ recommended, offer, bidding, value, onUse, disabled }) {
+  if (recommended == null || !(recommended > 0) || offer == null) return null;
+  const share = Math.round((offer / recommended) * 100);
+  const comparison = share === 100 ? 'The forwarder’s offer matches Trukkas’s recommended fare.' : `The forwarder’s offer is ${share}% of Trukkas’s recommended fare.`;
+  const max = bidding?.maxPerTruck ?? null;
+  const min = bidding?.minPerTruck ?? null;
+  const reachable = (min == null || recommended >= min) && (max == null || recommended <= max);
+  const ceiling = !reachable && max != null && recommended > max
+    ? ` You can bid up to ${money(max)} per truck${bidding?.maxPercent != null ? ` (${bidding.maxPercent}% of the offer)` : ''}.` : '';
+  return (
+    <span className="tk-meta" style={{ marginTop: -6 }}>
+      {comparison}{ceiling}
+      {reachable && share !== 100 && onUse && Number(value) !== recommended && (
+        <> <button type="button" disabled={disabled} onClick={() => onUse(String(recommended))}
+          style={{ padding: 0, border: 0, background: 'none', color: 'var(--tk-blue)', font: 'inherit', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}>
+          Bid at the recommended fare
+        </button></>
+      )}
+    </span>
+  );
+}
+
+// The forwarder's per-truck price as this browser tab last showed it, by job, so a change made
+// while the company is looking (refreshed by job.price_changed or a rejected bid) can be called out.
+const seenListedPrice = new Map();
+
+/** A change in the forwarder's price per truck since the company last saw this job, until dismissed. */
+export function useListedPriceChange(jobId, price) {
+  const [change, setChange] = useState(null);
+  useEffect(() => { setChange(null); }, [jobId]);
+  useEffect(() => {
+    if (!jobId || price == null) return;
+    const before = seenListedPrice.get(jobId);
+    seenListedPrice.set(jobId, price);
+    if (before != null && before !== price) setChange({ from: before, to: price });
+  }, [jobId, price]);
+  return [change, () => setChange(null)];
+}
+
+/** Said when the forwarder re-prices a job the company has open: what changed and what it means for the form. */
+function PriceChangedNotice({ change, onClose, priceOutOfRange }) {
+  const raised = change.to > change.from;
+  return (
+    <Banner
+      tone={raised ? 'info' : 'warning'} icon={raised ? 'trending-up' : 'trending-down'}
+      title={`The forwarder ${raised ? 'raised' : 'lowered'} their offer to ${money(change.to)} per truck`}
+      action={<IconButton icon="x" size={28} label="Dismiss" onClick={onClose} style={{ margin: '-4px -6px 0 0' }} />}
+    >
+      It was {money(change.from)} when you last looked. The allowed range and totals below now use the new price.
+      {priceOutOfRange ? ' The price you entered is outside the new range, so check it before you bid.' : ''}
+    </Banner>
   );
 }
 
@@ -141,6 +209,7 @@ function MultiTruckBidForm({ job, onDone, onBusyChange }: MultiTruckBidFormProps
   const requestKey = useRef(null);
   const bidding = job.bidding;
   const limits = bidTruckLimits(bidding);
+  const [priceChange, clearPriceChange] = useListedPriceChange(job.id, bidding?.listedPricePerTruck ?? null);
   const block = blockOf(bidding) ?? (limits && limits.cap < limits.min
     ? { text: `You need at least ${trucksLabel(limits.min)} free that fit this job to bid; you have ${limits.eligible}.`, fleet: true } : null);
 
@@ -183,11 +252,13 @@ function MultiTruckBidForm({ job, onDone, onBusyChange }: MultiTruckBidFormProps
   const covered = bidding?.totalTrucks != null && bidding?.remainingTrucks != null;
   return (
     <form onSubmit={(event) => { event.preventDefault(); send('COUNTER'); }} style={{ display: 'grid', gap: 14 }}>
+      {priceChange && <PriceChangedNotice change={priceChange} onClose={clearPriceChange} priceOutOfRange={!!price && !!priceError} />}
       <div style={summaryBox}>
-        <LabelValue label="Trucks still needed" value={covered ? `${bidding.remainingTrucks} of ${bidding.totalTrucks}` : bidding?.remainingTrucks ?? '—'} />
+        <LabelValue label="Trucks still needed" value={covered ? `${bidding.remainingTrucks} of ${bidding.totalTrucks}` : bidding?.remainingTrucks} />
         <LabelValue label="Your free trucks for this job" value={bidding?.eligibleAvailableTrucks} />
-        <LabelValue label="Forwarder’s offer" value={listed == null ? '—' : `${money(listed)} per truck`} />
-        <LabelValue label="Allowed range" value={bidding?.minPerTruck == null && bidding?.maxPerTruck == null ? '—' : `${money(bidding?.minPerTruck)} – ${money(bidding?.maxPerTruck)} per truck`} />
+        <LabelValue label="Forwarder’s offer" value={listed == null ? null : `${money(listed)} per truck`} />
+        {job.recommendedFarePerTruck != null && <LabelValue label="Trukkas recommended fare" value={`${money(job.recommendedFarePerTruck)} per truck`} />}
+        <LabelValue label="Allowed range" value={rangeLabel(bidding?.minPerTruck, bidding?.maxPerTruck, ' per truck')} />
       </div>
 
       <TruckCountField value={truckCount} onChange={setTruckCount} limits={block || !limits || limits.cap < limits.min ? null : limits} disabled={busy || !!block} />
@@ -196,9 +267,10 @@ function MultiTruckBidForm({ job, onDone, onBusyChange }: MultiTruckBidFormProps
         placeholder={listed != null ? String(listed) : undefined} disabled={busy || !!block} value={price} onChange={(event) => setPrice(event.target.value)}
         error={priceError ?? undefined} hint="Leave empty to accept the forwarder’s offer."
       />
+      <FareNote recommended={job.recommendedFarePerTruck} offer={listed} bidding={bidding} value={price} onUse={setPrice} disabled={busy || !!block} />
 
       {validCount && (
-        <LabelValue label="Total" value={counterTotal != null ? `${trucksLabel(count)} × ${money(Number(price))} = ${money(counterTotal)}` : acceptTotal != null ? `${trucksLabel(count)} × ${money(listed)} = ${money(acceptTotal)}` : '—'} />
+        <LabelValue label="Total" value={counterTotal != null ? `${trucksLabel(count)} × ${money(Number(price))} = ${money(counterTotal)}` : acceptTotal != null ? `${trucksLabel(count)} × ${money(listed)} = ${money(acceptTotal)}` : null} />
       )}
 
       {block ? <BlockedNotice block={block} /> : error && <span role="alert" className="tk-meta" style={{ color: 'var(--tk-danger)' }}>{error}</span>}
@@ -237,6 +309,11 @@ function SingleTruckBidForm({ job, onDone, onBusyChange }) {
   const bidding = job.bidding;
   const limits = bidTruckLimits(bidding);
   const listedPrice = bidding?.listedPricePerTruck ?? null;
+  const [priceChange, clearPriceChange] = useListedPriceChange(job.id, listedPrice);
+  // The field starts at the forwarder's price: if that moves and the company hasn't typed its own, follow it.
+  useEffect(() => {
+    if (priceChange) setAmount((current) => (current === String(priceChange.from) ? String(priceChange.to) : current));
+  }, [priceChange]);
 
   useEffect(() => { setAmount(listedPrice == null ? '' : String(listedPrice)); setError(''); requestKey.current = null; }, [job.id]);
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
@@ -268,11 +345,13 @@ function SingleTruckBidForm({ job, onDone, onBusyChange }) {
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); send(false); }} style={{ display: 'grid', gap: 14 }}>
+      {priceChange && <PriceChangedNotice change={priceChange} onClose={clearPriceChange} priceOutOfRange={!!amount && !!amountError} />}
       <BidPricing job={job} />
       <TextField
         label="Your price (₦)" type="number" inputMode="decimal" min={bidding?.minPerTruck ?? 1} max={bidding?.maxPerTruck ?? undefined} step="0.01" required disabled={busy || !!block}
         value={amount} onChange={(e) => setAmount(e.target.value)} error={amountError ?? undefined}
       />
+      <FareNote recommended={job.recommendedFarePerTruck ?? job.recommendedFare} offer={listedPrice} bidding={bidding} value={amount} onUse={setAmount} disabled={busy || !!block} />
       {block ? <BlockedNotice block={block} /> : error && <span role="alert" className="tk-meta" style={{ color: 'var(--tk-danger)' }}>{error}</span>}
       <div style={{ display: 'grid', gap: 8 }}>
         <Button type="submit" size="lg" icon="send" fullWidth disabled={busy || !!block || !biddingReady || !amount || !!amountError}>{busy ? 'Sending…' : 'Place Bid'}</Button>

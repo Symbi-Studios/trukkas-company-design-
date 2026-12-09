@@ -17,7 +17,9 @@ const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL ?? '';
 const POLL_MS = 30_000;
 
 // Jobs and bids change the lists, the dashboard and the bell.
-const JOB_EVENTS = ['job.new', 'job.bid_accepted', 'job.bid_declined', 'job.expired', 'job.unavailable', 'job.price_changed', 'job.status_changed'];
+// assignment_deadline_warning comes 5 minutes before a won job's driver deadline; assignment_expired when it passed.
+const JOB_EVENTS = ['job.new', 'job.bid_accepted', 'job.bid_declined', 'job.expired', 'job.unavailable', 'job.price_changed', 'job.status_changed',
+  'job.assignment_deadline_warning', 'job.assignment_expired'];
 
 interface AccountParts {
   companyId?: string;

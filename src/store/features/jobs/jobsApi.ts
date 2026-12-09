@@ -123,6 +123,25 @@ export const jobsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyJobs', '
       },
       providesTags: ['CompanyJobs'],
     }),
+    getJobsAwaitingDrivers: builder.query({
+      // Won jobs waiting for the company to give every truck a driver, soonest deadline first.
+      // One light call (no per-job detail) so the app-wide prompt can poll it.
+      async queryFn(_arg, api, _options, baseQuery) {
+        const blocked = signedIn(api); if (blocked) return blocked;
+        baseQuery = companyQuery(api, baseQuery);
+        const result = await collection(baseQuery, api, '/company/jobs', 'jobs', { group: 'AWAITING_ASSIGNMENT' });
+        if (result.error) return result;
+        const deadline = (value) => {
+          const at = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN;
+          return Number.isFinite(at) ? at : null;
+        };
+        return { data: result.data
+          .filter((job) => job.status === 'AWAITING_ASSIGNMENT')
+          .map((job) => ({ id: job.id, number: text(job.jobNumber) ?? '—', deadline: deadline(job.assignmentDeadline) }))
+          .sort((a, b) => (a.deadline ?? Infinity) - (b.deadline ?? Infinity)) };
+      },
+      providesTags: ['CompanyJobs'],
+    }),
     getMyJobLifetimeEarnings: builder.query({
       async queryFn(_arg, api, _options, baseQuery) {
         const blocked = signedIn(api); if (blocked) return blocked;
@@ -318,5 +337,5 @@ export const jobsApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyJobs', '
   }),
 });
 
-export const { useGetAvailableJobsQuery, useGetMyJobsQuery, useGetMyJobLifetimeEarningsQuery, useGetJobReviewQuery, useGetJobDetailQuery, useGetJobEarningsQuery, useLazyGetJobEarningsQuery, useGetJobPaperworkQuery, useGetJobDispatchOptionsQuery, useSubmitMultiTruckBidMutation, useWithdrawJobBidMutation, useSetSavedJobMutation, useDispatchJobDriverMutation, useSendJobMessageMutation, useReassignJobDriverMutation, useSetJobDeclinedMutation, useAssignJobLoadMutation,
+export const { useGetAvailableJobsQuery, useGetMyJobsQuery, useGetJobsAwaitingDriversQuery, useGetMyJobLifetimeEarningsQuery, useGetJobReviewQuery, useGetJobDetailQuery, useGetJobEarningsQuery, useLazyGetJobEarningsQuery, useGetJobPaperworkQuery, useGetJobDispatchOptionsQuery, useSubmitMultiTruckBidMutation, useWithdrawJobBidMutation, useSetSavedJobMutation, useDispatchJobDriverMutation, useSendJobMessageMutation, useReassignJobDriverMutation, useSetJobDeclinedMutation, useAssignJobLoadMutation,
 } = jobsApi;

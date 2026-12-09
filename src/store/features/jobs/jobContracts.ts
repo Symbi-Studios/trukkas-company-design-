@@ -204,10 +204,17 @@ export function jobView(value, context = 'detail', bid = null) {
     // POST /jobs/:id/assignment/dispatch is for single-truck jobs only.
     mapped.canDispatch = false;
   } else {
-    mapped.dispatch = { required: 1, dispatched: job.driver === null ? 0 : object(job.driver) ? 1 : null, completed: job.status === 'COMPLETED' ? 1 : ['In Progress', 'Cancelled'].includes(mapped.status) ? 0 : null, remaining: job.status === 'DRIVER_ASSIGNED' && job.driver === null ? 1 : object(job.driver) ? 0 : null };
-    mapped.canDispatch = job.status === 'DRIVER_ASSIGNED' && job.driver === null;
+    // A won single-truck job waits for its driver as AWAITING_ASSIGNMENT (accept-offer docs)
+    // or as DRIVER_ASSIGNED with no driver (older dispatch docs); both mean "choose a driver".
+    const unassigned = ['AWAITING_ASSIGNMENT', 'DRIVER_ASSIGNED'].includes(job.status) && job.driver === null;
+    mapped.dispatch = { required: 1, dispatched: job.driver === null ? 0 : object(job.driver) ? 1 : null, completed: job.status === 'COMPLETED' ? 1 : ['In Progress', 'Cancelled'].includes(mapped.status) ? 0 : null, remaining: unassigned ? 1 : object(job.driver) ? 0 : null };
+    mapped.canDispatch = unassigned;
   }
   mapped.multiTruck = multiTruck;
+  // Won, and waiting for the company to give every truck a driver before assignmentDeadline
+  // (30 minutes from the award). If it passes, the award is cancelled and the job reopens.
+  mapped.awaitingAssignment = job.status === 'AWAITING_ASSIGNMENT';
+  mapped.assignmentDeadline = mapped.awaitingAssignment ? instant(job.assignmentDeadline)?.getTime() ?? null : null;
   // A dispatched driver confirms in the driver app; until then the job stays DRIVER_ASSIGNED with a driver set.
   mapped.awaitingDriver = job.status === 'DRIVER_ASSIGNED' && !!object(job.driver);
   mapped.driverName = text(job.driver?.name) ?? ([text(job.driver?.firstName), text(job.driver?.lastName)].filter(Boolean).join(' ') || null);

@@ -22,6 +22,7 @@ import { baseApi } from "./store/api/baseApi";
 import { AppLoadingScreen } from "./components/AppLoadingScreen";
 import { ToastHost } from "./components/Toast";
 import { AnnouncementBanner } from "./components/AnnouncementBanner";
+import { AssignmentDeadlineBanner } from "./components/AssignmentDeadlineBanner";
 import { useGetMessageUnreadCountQuery } from "./store/features/messages/messagesApi";
 import { useGetPayoutRecordsQuery } from "./store/features/payouts/payoutsApi";
 import { useGetAvailableJobsQuery, useGetJobDetailQuery, useGetMyJobsQuery } from "./store/features/jobs/jobsApi";
@@ -225,6 +226,7 @@ export function CompanyShell({ children }) {
       <React.Suspense fallback={null}><JobNavigationObserver pathname={pathname} onChange={setRouteJobId} /></React.Suspense>
       <NotificationLiveUpdates />
       <ToastHost />
+      <AssignmentDeadlineBanner skip={!account || loggingOut || PUBLIC_ROUTES.has(pathname)} currentJobId={routeJobId} />
       <AnnouncementBanner skip={!account || loggingOut} />
       {children}
     </AppShell>

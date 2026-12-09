@@ -26,6 +26,7 @@ import { ReceiptModal } from '../components/Receipt';
 import { CargoThumb } from '../components/CargoThumb';
 import { BidForm } from '../components/BidForm';
 import { JobLoadAssignments } from '../components/JobLoadAssignments';
+import { AssignmentDeadlinePanel } from '../components/AssignmentCountdown';
 import { RouteMap } from '../components/RouteMap';
 import { copyLink, useToast } from '../components/Toast';
 import { RefreshFailedBanner } from '../components/RefreshFailedBanner';
@@ -105,10 +106,15 @@ function MyBidCard({ job, onToast }) {
   );
 }
 
+/** Won jobs still waiting for drivers read "Needs drivers" rather than a calm "In Progress". */
+function JobStatusBadge({ job }) {
+  return job.awaitingAssignment ? <Badge tone="warning" dot>Needs drivers</Badge> : <Badge tone={jobStatusTone(job.status)} dot>{job.status}</Badge>;
+}
+
 function DispatchCard({ job, summary, onDispatch, onReassign }) {
   const done = summary.remaining === 0;
   return (
-    <SectionCard title="Truck Dispatch" action={<Badge tone={jobStatusTone(job.status)} dot>{job.status}</Badge>}>
+    <SectionCard title="Truck Dispatch" action={<JobStatusBadge job={job} />}>
       <div style={{ display: 'grid', gap: 14 }}>
         <ProgressBar
           value={summary.dispatched ?? 0} max={summary.required ?? 100} height={8}
@@ -367,7 +373,7 @@ export function JobDetail({ apiJobId } = {}) {
           ? [{ label: 'Jobs', onClick: () => navigate('/jobs') }, { label: 'Find Jobs', onClick: () => navigate('/jobs') }, 'Job Details']
           : [{ label: 'My Jobs', onClick: () => navigate('/my-jobs') }, 'Job Details']}
         title={jobTitle(job)}
-        meta={<>{marketplace ? null : <Badge tone={jobStatusTone(job.status)} dot>{job.status}</Badge>}</>}
+        meta={<>{marketplace ? null : <JobStatusBadge job={job} />}</>}
         actions={
           <>
             {marketplace && (
@@ -406,6 +412,13 @@ export function JobDetail({ apiJobId } = {}) {
         {marketplace && job.offerCount != null && <span>{job.offerCount} offer{job.offerCount === 1 ? '' : 's'} so far</span>}
         {job.trucksRequired > 1 && <span className={styles.trucksMeta}><Icon name="truck" size={14} /> {marketplace ? trucksNeededLabel(job) : `${job.trucksRequired} trucks required`}</span>}
       </div>
+
+      {!marketplace && job.awaitingAssignment && (
+        <AssignmentDeadlinePanel
+          job={job} onExpired={refetch}
+          onAssign={() => job.multiTruck ? document.getElementById('job-loads')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : setDispatchOpen(true)}
+        />
+      )}
 
       <div className={styles.layout}>
         <div className={styles.main}>
@@ -463,7 +476,7 @@ export function JobDetail({ apiJobId } = {}) {
           </div>
 
           {!marketplace && (
-            <JobLoadAssignments job={job} canAssign={['In Progress'].includes(job.status)} onToast={showToast} />
+            <div id="job-loads" style={{ scrollMarginTop: 80 }}><JobLoadAssignments job={job} canAssign={['In Progress'].includes(job.status)} onToast={showToast} /></div>
           )}
 
           {!marketplace && (

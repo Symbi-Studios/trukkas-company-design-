@@ -16,14 +16,17 @@ import { jobStatusTone, jobTitle } from '../domain/jobs';
 import { shortPlace } from '../domain/trips';
 import { formatNaira } from '../mock/format';
 import { CargoThumb } from '../components/CargoThumb';
+import { AssignmentCountdown } from '../components/AssignmentCountdown';
 import { ReceiptModal } from '../components/Receipt';
 import { Stars, posterFor } from './Jobs';
 import styles from './MyJobs.module.css';
 import { LoadError } from '../components/LoadError';
 import { fraction, when } from '../domain/text';
 
+const NEEDS_DRIVERS = 'needs-drivers';
 const TABS = [
   { value: 'all', label: 'All Jobs' },
+  { value: NEEDS_DRIVERS, label: 'Needs Drivers' },
   { value: 'Quoted', label: 'Open Bids' },
   { value: 'In Progress', label: 'Active' },
   { value: 'Completed', label: 'Completed' },
@@ -34,6 +37,9 @@ const time = (date) => new Date(date).getTime() || 0;
 const money = (n) => typeof n === 'number' && Number.isFinite(n) ? formatNaira(n) : '—';
 
 const statusLabel = (status) => (status === 'Quoted' ? 'Bid Placed' : status);
+const inTab = (job, tab) => tab === 'all' || (tab === NEEDS_DRIVERS ? job.awaitingAssignment : job.status === tab);
+/** Won jobs waiting for drivers first, soonest deadline first: they're the ones that can be lost. */
+const urgency = (job) => (job.awaitingAssignment ? job.assignmentDeadline ?? Number.MAX_SAFE_INTEGER : Infinity);
 const BOARD_LANES = [
   { value: 'Quoted', label: 'Bid Placed' },
   { value: 'In Progress', label: 'In Progress' },
@@ -70,7 +76,7 @@ function JobDrawer({ row, onClose, onOpen, onReceipt }) {
       eyebrow="Job"
       onClose={onClose}
       title={jobTitle(job)}
-      meta={<><Badge tone={jobStatusTone(job.status)} dot>{statusLabel(job.status)}</Badge><span className="tk-meta">{job.number}</span></>}
+      meta={<>{job.awaitingAssignment ? <AssignmentCountdown deadline={job.assignmentDeadline} /> : <Badge tone={jobStatusTone(job.status)} dot>{statusLabel(job.status)}</Badge>}<span className="tk-meta">{job.number}</span></>}
       headerActions={<IconButton icon="maximize-2" label="Open full page" onClick={onOpen} />}
       footer={<div className="tk-drawer-footer-row">
         {job.status === 'Completed' && <Button variant="outline" icon="receipt" onClick={onReceipt}>Earnings Receipt</Button>}
@@ -86,7 +92,7 @@ function JobDrawer({ row, onClose, onOpen, onReceipt }) {
           { label: 'Pickup date', value: job.pickupDate },
           { label: job.status === 'Quoted' ? 'Your bid' : 'Contract value', value: money(job.contractValue) },
           { label: 'Earned so far', value: job.status === 'Quoted' ? 'Bid pending' : released },
-          { label: 'Trucks', value: trucksLine(job, dispatch), sub: job.status !== 'Quoted' && dispatch?.remaining > 0 ? `${dispatch.remaining} still to dispatch` : undefined },
+          { label: 'Trucks', value: trucksLine(job, dispatch), sub: job.status !== 'Quoted' && dispatch?.remaining > 0 ? `${dispatch.remaining} still ${job.awaitingAssignment ? (dispatch.remaining === 1 ? 'needs a driver' : 'need a driver') : 'to dispatch'}` : undefined },
           { label: 'Distance', value: typeof job.distanceKm === 'number' ? `${job.distanceKm.toLocaleString()} km` : null },
         ]} />
       </DrawerSection>
@@ -145,14 +151,17 @@ export function MyJobs() {
     .map((job) => {
       return { job, trips: [], dispatch: job.dispatch };
     })
-    .sort((a, b) => time(b.job.pickupDate) - time(a.job.pickupDate)), [jobs]);
+    .sort((a, b) => urgency(a.job) - urgency(b.job) || time(b.job.pickupDate) - time(a.job.pickupDate)), [jobs]);
 
   const count = (status) => rows.some((row) => row.job.status === '—') ? '—' : rows.filter((r) => r.job.status === status).length;
   const counts = Object.fromEntries(['all', 'Quoted', 'In Progress', 'Completed', 'Cancelled'].map((status) => [status, jobs ? status === 'all' ? rows.length : count(status) : '—']));
+  counts[NEEDS_DRIVERS] = jobs ? rows.filter((r) => r.job.awaitingAssignment).length : 0;
+  // The Needs Drivers tab only shows while a job is waiting (or while it's the open tab).
+  const tabs = TABS.filter((t) => t.value !== NEEDS_DRIVERS || counts[NEEDS_DRIVERS] > 0 || tab === NEEDS_DRIVERS);
   const forwarders = [...new Set(rows.map((r) => posterFor(r.job).name).filter((name) => name !== '—'))].sort();
 
   const filtered = rows
-    .filter((r) => tab === 'all' || r.job.status === tab)
+    .filter((r) => inTab(r.job, tab))
     .filter((r) => !forwarder || posterFor(r.job).name === forwarder)
     .filter((r) => !query || [r.job.id, r.job.number, jobTitle(r.job), r.job.origin, r.job.destination, r.job.cargoType, posterFor(r.job).name]
       .some((v) => String(v).toLowerCase().includes(query.toLowerCase())));
@@ -184,7 +193,7 @@ export function MyJobs() {
 
       <Card pad="none" className={styles.listCard}>
         <div style={{ padding: '0 var(--tk-card-pad)' }}>
-          <Tabs value={tab} onChange={(v) => { setTab(v); setPage(1); }} items={TABS.map((t) => ({ ...t, count: counts[t.value] }))} />
+          <Tabs value={tab} onChange={(v) => { setTab(v); setPage(1); }} items={tabs.map((t) => ({ ...t, count: counts[t.value] }))} />
         </div>
         <div className={styles.toolbar}>
           <SearchField placeholder="Search by job ID, trip ID, route, cargo, forwarder..." value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); syncTopBarSearch(e.target.value); }} />
@@ -248,7 +257,7 @@ export function MyJobs() {
                   key: 'status', header: 'Status', width: 120, render: ({ job }) => {
                     return (
                       <span className={styles.twoLine} style={{ justifyItems: 'start', gap: 4 }}>
-                        <Badge tone={jobStatusTone(job.status)} dot>{statusLabel(job.status)}</Badge>
+                        {job.awaitingAssignment ? <AssignmentCountdown deadline={job.assignmentDeadline} /> : <Badge tone={jobStatusTone(job.status)} dot>{statusLabel(job.status)}</Badge>}
                         {job.status === 'Completed' && <JobReviewStars id={job.id} />}
                       </span>
                     );

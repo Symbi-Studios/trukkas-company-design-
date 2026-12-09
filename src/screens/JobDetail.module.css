@@ -2,6 +2,7 @@
   display: grid;
   gap: var(--tk-grid-gap);
   min-width: 0;
+  container: job-page / inline-size;
 }
 .metaLine {
   display: flex;
@@ -30,6 +31,7 @@
 .main,
 .rail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--tk-grid-gap);
   min-width: 0;
 }
@@ -365,6 +367,23 @@
   }
   .gallery > :nth-child(n + 4):not(:last-child) {
     display: none !important;
+  }
+}
+/* The sidebar takes ~260px, so go by the page's own width rather than the
+   window's: stack the rail once the main column would get too narrow. */
+@container job-page (max-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+  }
+  .bidRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container job-page (max-width: 900px) {
+  .layout,
+  .twoUp,
+  .infoBody {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 639px) {

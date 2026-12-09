@@ -38,6 +38,9 @@ export interface BiddingView {
   priceVersion: string | null;
   minPerTruck: number | null;
   maxPerTruck: number | null;
+  /** The allowed range as a percentage of the forwarder's listed price, e.g. 70 and 150. */
+  minPercent: number | null;
+  maxPercent: number | null;
   canBid: boolean | null;
   blockedReasons: string[];
   offerExpiresAfterMinutes: number | null;
@@ -58,7 +61,19 @@ export function bidTruckLimits(bidding: BiddingView | null) {
 
 export function bidView(bid) {
   if (!text(bid?.id)) return null;
-  return { id: bid.id, amount: bid.currency === 'NGN' ? number(bid.totalAmount) ?? decimal(bid.amount) : bid.currency == null ? decimal(bid.amount) : null, truckCount: count(bid.truckCount), pricePerTruck: bid.currency === 'NGN' ? number(bid.pricePerTruck) : null, message: text(bid.message), submittedAt: stamp(bid.createdAt), expiresAt: text(bid.expiresAt), expiresLabel: instant(bid.expiresAt) ? new Intl.DateTimeFormat('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }).format(instant(bid.expiresAt)) : null, canWithdraw: bool(bid.actions?.canWithdraw), status: text(bid.status) };
+  return { id: bid.id, amount: bid.currency === 'NGN' ? number(bid.totalAmount) ?? decimal(bid.amount) : bid.currency == null ? decimal(bid.amount) : null, truckCount: count(bid.truckCount), pricePerTruck: bid.currency === 'NGN' ? number(bid.pricePerTruck) : null, message: text(bid.message), submittedAt: stamp(bid.createdAt), expiresAt: text(bid.expiresAt), expiresLabel: instant(bid.expiresAt) ? new Intl.DateTimeFormat('en-NG', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Lagos' }).format(instant(bid.expiresAt)) : null, canWithdraw: bool(bid.actions?.canWithdraw), status: text(bid.status), priceMode: text(bid.priceMode) };
+}
+
+/**
+ * feeBreakdown.recommendedFare is for the whole job; pricing.trucks says how many trucks it covers
+ * (confirmed on GET /jobs/:id). One truck's share, only when both are sent and agree with the job.
+ */
+function recommendedPerTruck(job) {
+  const amount = decimal(job.feeBreakdown?.recommendedFare?.amount);
+  const trucks = count(job.feeBreakdown?.pricing?.trucks);
+  const required = count(job.bidding?.totalTrucks) ?? count(job.requiredTrucks) ?? count(job.trucksRequired);
+  if (amount === null || !trucks || (required !== null && required !== trucks)) return null;
+  return Math.round((amount * 100) / trucks) / 100;
 }
 
 // Keep the new bidding contract at the API boundary. Missing fields remain unknown.
@@ -74,6 +89,7 @@ function biddingView(value: unknown): BiddingView | null {
     currency: text(bid.currency), priceVersion: text(bid.priceVersion),
     minPerTruck: bid.currency === 'NGN' ? number(range?.minPerTruck) : null,
     maxPerTruck: bid.currency === 'NGN' ? number(range?.maxPerTruck) : null,
+    minPercent: number(range?.minPercent), maxPercent: number(range?.maxPercent),
     canBid: bool(bid.canBid), blockedReasons: Array.isArray(bid.blockedReasons) ? bid.blockedReasons.filter((item) => typeof item === 'string') : [],
     offerExpiresAfterMinutes: count(bid.offerExpiresAfterMinutes),
     bidSlots: { used: count(bid.bidLimit?.used), remaining: count(bid.bidLimit?.remaining), max: count(bid.bidLimit?.maxBidsPerJob) },
@@ -184,7 +200,8 @@ export function jobView(value, context = 'detail', bid = null) {
     deliveryAddress: text(job.deliveryAddress) ?? text(job.route?.destination?.address), returnAddress: text(job.containerReturnAddress),
     tdoDate: dateLabel(job.tdoDate ?? terms?.pickupDate), weightTonnes: tons,
     load: loadItems(job), loadAssigned: count(job.itemAssignments?.assigned), loadTotal: count(job.itemAssignments?.total),
-    recommendedFare: decimal(job.feeBreakdown?.recommendedFare?.amount), offerCount: count(job._count?.bids),
+    recommendedFare: decimal(job.feeBreakdown?.recommendedFare?.amount),
+    recommendedFarePerTruck: recommendedPerTruck(job), offerCount: count(job._count?.bids),
     trustScore: number(forwarderTerms?.trustScore) ?? number(forwarder?.trustScore),
     estimatedDuration: durationLabel(job.estimatedDurationMinutes),
     cargoPhotos: Array.isArray(job.cargoPhotoUrls) ? job.cargoPhotoUrls.map(safeUrl).filter(Boolean) : safeUrl(job.cargoPhotoUrl) ? [safeUrl(job.cargoPhotoUrl)] : [],

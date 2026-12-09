@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from '../router';
 import {
-  Avatar, Badge, Button, Card, DataTable, DropdownMenu, EmptyState, Icon, IconButton, LabelValue, Modal,
+  Avatar, Badge, Banner, Button, Card, DataTable, DropdownMenu, EmptyState, Icon, IconButton, LabelValue, Modal,
   PageHeader, ProgressBar, SectionCard, Select, SkeletonRow, Tabs, Textarea, TextField, useConfirm, NotAvailable, orNA } from '../ds';
 import { useSetJobDeclinedMutation, useDispatchJobDriverMutation, useGetAvailableJobsQuery, useGetJobDetailQuery, useGetJobDispatchOptionsQuery, useGetJobEarningsQuery, useGetJobPaperworkQuery, useGetJobReviewQuery, useSetSavedJobMutation, useWithdrawJobBidMutation } from '../store/features/jobs/jobsApi';
 import { receiptView } from '../store/features/jobs/jobContracts';
@@ -24,7 +24,7 @@ import { payoutStatusTone } from '../domain/payouts';
 import { formatNaira } from '../mock/format';
 import { ReceiptModal } from '../components/Receipt';
 import { CargoThumb } from '../components/CargoThumb';
-import { BidForm } from '../components/BidForm';
+import { BidForm, useListedPriceChange } from '../components/BidForm';
 import { JobLoadAssignments } from '../components/JobLoadAssignments';
 import { AssignmentDeadlinePanel } from '../components/AssignmentCountdown';
 import { RouteMap } from '../components/RouteMap';
@@ -63,6 +63,13 @@ function MyBidCard({ job, onToast }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const submitting = useRef(false);
+  const listed = job.bidding?.listedPricePerTruck ?? null;
+  const [priceChange] = useListedPriceChange(job.id, listed);
+  const [dismissedAt, setDismissedAt] = useState(null);
+  // The offer is now above this bid: certain for a bid at the offer price; for a counter bid only
+  // when the raise was seen here, since a counter can start below the offer on purpose.
+  const outbid = listed != null && job.myBid.pricePerTruck != null && listed > job.myBid.pricePerTruck
+    && (job.myBid.priceMode === 'ACCEPT_LISTED' || (priceChange != null && priceChange.to > priceChange.from)) && dismissedAt !== listed;
 
   async function withdraw() {
     if (submitting.current) return;
@@ -89,6 +96,17 @@ function MyBidCard({ job, onToast }) {
         </span>
         {job.bidSlots?.remaining != null && <span className="tk-meta">{job.bidSlots.remaining} of {job.bidSlots.max ?? 3} bids left on this job. Withdrawing uses this bid up.</span>}
         {job.myBid.message && <p className={styles.quote}>“{job.myBid.message}”</p>}
+        {outbid && (
+          <Banner
+            tone="info" icon="trending-up" title={`The forwarder raised their offer to ${amountLabel(listed)} per truck`}
+            action={<IconButton icon="x" size={28} label="Dismiss" onClick={() => setDismissedAt(listed)} style={{ margin: '-4px -6px 0 0' }} />}
+          >
+            Your bid of {amountLabel(job.myBid.pricePerTruck)} per truck stands{job.myBid.expiresLabel ? ` until it expires at ${job.myBid.expiresLabel}` : ' until it expires'}.
+            {job.bidSlots?.remaining === 0
+              ? ' You have no bids left on this job, so keep this one open.'
+              : ` To bid at the new price, withdraw it and send a new bid${job.bidSlots?.remaining != null ? `: you have ${job.bidSlots.remaining} left on this job` : ''}.`}
+          </Banner>
+        )}
         <Button
           variant="danger" disabled={busy || job.myBid.canWithdraw === false}
           onClick={() => confirm({

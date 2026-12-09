@@ -1,6 +1,7 @@
 // @ts-nocheck -- legacy module: complete TypeScript typing during migration.
 "use client";
 
+
 import React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation.js";
 import { useDispatch, useSelector } from "react-redux";

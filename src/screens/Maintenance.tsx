@@ -11,6 +11,7 @@ import { useGetFleetEligibilityQuery, useGetFleetMaintenanceQuery, useGetFleetQu
 import { MAINTENANCE_STATUS_TONE } from '../store/features/fleet/fleetContracts';
 import { MaintenanceModal } from '../components/MaintenanceModal';
 import { MaintenanceActionModal, MaintenanceExportButton } from '../components/MaintenanceActions';
+import { MaintenanceReports } from '../components/MaintenanceReports';
 import { BlockedTrucks, RequirementList } from '../components/MaintenanceCompliance';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { useToast } from '../components/Toast';
@@ -34,6 +35,7 @@ export function Maintenance() {
   const records = maintenance ?? [];
   const [tab, setTab] = useState('due');
   const [action, setAction] = useState(null);
+  const [reportRecord, setReportRecord] = useState(null);
   const showToast = useToast();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
@@ -108,13 +110,14 @@ export function Maintenance() {
                 { key: 'serviceType', header: 'Service', render: (r) => <span style={{ display: 'grid', gap: 2 }}><strong style={{ font: '600 13px/18px var(--tk-font-sans)' }}>{r.description}</strong><span className="tk-meta">{r.serviceType}{r.serviceCenter ? ` · ${r.serviceCenter}` : ''}</span></span> },
                 { key: 'cost', header: 'Cost', render: (r) => r.cost !== null ? formatNaira(r.cost) : r.estimatedCost !== null ? <span className="tk-meta">est. {formatNaira(r.estimatedCost)}</span> : '—' },
                 { key: 'status', header: 'Status', render: (r) => <span style={{ display: 'grid', gap: 2 }}><Badge tone={MAINTENANCE_STATUS_TONE[r.status]}>{r.status}</Badge>{r.status === 'Declined' && r.rejectionReason && <span className="tk-meta">{r.rejectionReason}</span>}{r.returnReason && r.status === 'In Progress' && <span className="tk-meta" style={{ color: 'var(--tk-danger)' }}>Sent back: {r.returnReason}</span>}</span> },
-                { key: 'actions', header: 'Actions', render: (r) => r.canStart || r.canComplete || r.canCancel ? (
+                { key: 'actions', header: 'Actions', render: (r) => (
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
+                    <Button size="sm" variant="outline" icon="file-text" disabled={!!action} onClick={() => setReportRecord(r)}>Reports</Button>
                     {r.canStart && <Button size="sm" variant="outline" icon="circle-play" disabled={!!action} onClick={() => setAction({ kind: 'start', record: r })}>Start</Button>}
                     {r.canComplete && <Button size="sm" icon="clipboard-check" disabled={!!action} onClick={() => setAction({ kind: 'complete', record: r })}>Record Completion</Button>}
                     {r.canCancel && <Button size="sm" variant="outline" icon="ban" disabled={!!action} onClick={() => setAction({ kind: 'cancel', record: r })}>Cancel</Button>}
                   </span>
-                ) : '—' },
+                ) },
               ]}
             />
           )}
@@ -134,6 +137,7 @@ export function Maintenance() {
         />
       )}
       {action && <MaintenanceActionModal key={action.kind + '-' + action.record.id} record={action.record} action={action.kind} onClose={() => setAction(null)} onDone={(message) => { setAction(null); showToast(message); }} />}
+      {reportRecord && <MaintenanceReports record={reportRecord} onClose={() => setReportRecord(null)} />}
     </div>
   );
 }

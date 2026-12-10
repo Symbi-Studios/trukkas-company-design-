@@ -1,76 +1,65 @@
-// @ts-nocheck -- legacy module: complete TypeScript typing during migration.
+// @ts-nocheck -- legacy screen types.
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, DataTable, EmptyState, Modal, SectionCard, Select, NotAvailable } from '../ds';
-import { useAssignJobLoadMutation, useGetJobDispatchOptionsQuery } from '../store/features/jobs/jobsApi';
+import { Badge, Button, DataTable, EmptyState, Modal, NotAvailable, SectionCard, Select, SkeletonRow, useConfirm } from '../ds';
+import { LoadError } from './LoadError';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
+import { useGetCompanyAwardQuery, useGetAwardCandidatesQuery, useAssignAwardLoadMutation, useCancelAwardLoadMutation } from '../store/features/jobs/awardsApi';
 
-const tonnes = (t) => (typeof t === 'number' && Number.isFinite(t) ? `${t.toLocaleString('en-NG', { maximumFractionDigits: 1 })} t` : '—');
-const DOC_TONE = { Approved: 'success', Uploaded: 'info', 'In review': 'info', Rejected: 'danger', 'Not uploaded': 'neutral' };
+const labels = { AWAITING_ASSIGNMENT: 'Awaiting assignment', DRIVER_REJECTED: 'Driver rejected', DRIVER_ASSIGNED: 'Waiting for driver', DRIVER_ACCEPTED: 'Driver accepted', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
 
-function AssignLoadModal({ job, item, onClose, onDone }) {
-  const { data: drivers = [], error: loadError, isLoading } = useGetJobDispatchOptionsQuery(undefined, { skip: !item, refetchOnMountOrArgChange: true });
-  const [assign] = useAssignJobLoadMutation();
+function AssignLoadModal({ awardId, item, onClose, onDone }) {
+  const { currentData: candidates, error: loadError, isLoading } = useGetAwardCandidatesQuery({ awardId, loadId: item.id }, { refetchOnMountOrArgChange: true });
+  const [assign] = useAssignAwardLoadMutation();
   const [driverId, setDriverId] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [truckId, setTruckId] = useState('');
   const [error, setError] = useState('');
-  const submitting = useRef(false);
-  useEffect(() => { setDriverId(item?.assignment?.driverId ?? ''); setError(''); }, [item]);
-  if (!item) return null;
-  async function save(nextDriverId) {
-    if (submitting.current) return;
-    submitting.current = true; setBusy(true); setError('');
-    try {
-      const driver = drivers.find((d) => d.id === nextDriverId);
-      await assign({ jobId: job.id, kind: item.kind, itemId: item.id, driverId: nextDriverId, truckId: driver?.truckId }).unwrap();
-      onDone(nextDriverId ? `${item.label} given to ${driver?.name ?? 'the driver'} · ${driver?.plate ?? ''}.` : `${item.label} unassigned.`);
-    } catch (err) { setError(getApiErrorMessage(err)); }
-    finally { submitting.current = false; setBusy(false); }
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  async function save() {
+    if (running.current) return;
+    running.current = true; setBusy(true); setError('');
+    try { await assign({ awardId, loadId: item.id, driverId, truckId }).unwrap(); onDone('Driver and truck assigned.'); }
+    catch (err) { setError(getApiErrorMessage(err)); }
+    finally { running.current = false; setBusy(false); }
   }
-  return (
-    <Modal open onClose={() => { if (!submitting.current) onClose(); }} title={`Assign ${item.label}`} width={460}
-      description={`${item.spec} · ${tonnes(item.tonnes)}. The driver sees only this ${item.kind === 'rack' ? 'rack' : 'container'} and its documents.`}
-      footer={<>
-        {item.assignment && <Button variant="outline" disabled={busy} onClick={() => save(null)} style={{ marginRight: 'auto' }}>Unassign</Button>}
-        <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button disabled={busy || isLoading || !driverId || driverId === item.assignment?.driverId} onClick={() => save(driverId)}>{busy ? 'Saving…' : 'Assign'}</Button>
-      </>}>
-      <div style={{ display: 'grid', gap: 12 }}>
-        <Select label="Driver (on their own truck)" value={driverId} placeholder={drivers.length ? 'Select a driver' : 'No drivers with a truck'} disabled={busy}
-          options={drivers.map((d) => ({ value: d.id, label: `${d.name} · ${d.plate}` }))} onChange={(e) => setDriverId(e.target.value)} />
-        {(error || loadError) && <span role="alert" style={{ color: 'var(--tk-danger)', font: '500 13px/18px var(--tk-font-sans)' }}>{error || getApiErrorMessage(loadError)}</span>}
-      </div>
-    </Modal>
-  );
+  return <Modal open title={`Assign ${item.label || 'load'}`} width={460} onClose={() => { if (!running.current) onClose(); }} footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Back</Button><Button disabled={busy || isLoading || !!loadError || !driverId || !truckId} onClick={save}>{busy ? 'Saving…' : 'Assign'}</Button></>}>
+    {isLoading ? <SkeletonRow variant="form" /> : loadError ? <LoadError error={loadError} what="eligible drivers and trucks" compact /> : <div style={{ display: 'grid', gap: 12 }}>
+      <Select label="Driver" value={driverId} placeholder="Select a driver" disabled={busy} options={(candidates?.drivers ?? []).map((d) => ({ value: d.id, label: d.name ?? 'Not available' }))} onChange={(e) => setDriverId(e.target.value)} />
+      <Select label="Truck" value={truckId} placeholder="Select a truck" disabled={busy} options={(candidates?.trucks ?? []).map((t) => ({ value: t.id, label: t.plate ?? 'Not available' }))} onChange={(e) => setTruckId(e.target.value)} />
+    </div>}
+    {error && <span role="alert" style={{ color: 'var(--tk-danger)' }}>{error}</span>}
+  </Modal>;
 }
 
-/**
- * Every container (or bulk rack) on an awarded job, who's carrying it and its
- * release documents. The award covers every truck on the job; the company then spreads the
- * load across its drivers and trucks here.
- */
-export function JobLoadAssignments({ job, canAssign, onToast }) {
+export function JobLoadAssignments({ job, onToast }) {
+  const { currentData: award, error, isLoading, refetch } = useGetCompanyAwardQuery(job.id, { pollingInterval: 30000, refetchOnMountOrArgChange: true });
+  const [cancel] = useCancelAwardLoadMutation();
   const [editing, setEditing] = useState(null);
-  const items = job.load;
-  const noun = job.category === 'Break-bulk' ? 'Racks' : 'Containers';
-  const assigned = job.loadAssigned ?? items?.filter((i) => i.assignment).length;
-  const total = job.loadTotal ?? items?.length;
-  return (
-    <SectionCard title={`${noun} & Drivers`} description={items && assigned != null && total != null ? `${assigned} of ${total} assigned to a driver` : undefined} pad="none">
-      {!Array.isArray(items) ? <div style={{ padding: 16 }}><NotAvailable /></div> : items.length === 0 ? (
-        <div style={{ padding: 24 }}><EmptyState icon="container" title={`No ${noun.toLowerCase()} listed on this job`} /></div>
-      ) : (
-        <DataTable rows={items} rowKey={(i) => i.id ?? i.label} columns={[
-          { key: 'item', header: noun.slice(0, -1), render: (i) => <span style={{ display: 'grid' }}><strong>{i.label}</strong><span className="tk-meta">{i.spec} · {tonnes(i.tonnes)}</span></span> },
-          { key: 'docs', header: 'Documents', render: (i) => i.docs.length ? <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{i.docs.map(([name, state]) => <Badge key={name} tone={DOC_TONE[state] ?? 'neutral'}>{name}: {state}</Badge>)}</span> : '—' },
-          { key: 'driver', header: 'Driver · Truck', render: (i) => i.assignment ? <span style={{ display: 'grid' }}><span>{i.assignment.driverName}</span><span className="tk-meta">{i.assignment.plate}</span></span> : <Badge tone="warning">Not assigned</Badge> },
-          { key: 'actions', header: '', align: 'right', render: (i) => canAssign && i.id && (
-            <Button size="sm" variant="outline" onClick={() => setEditing(i)}>{i.assignment ? 'Change' : 'Assign'}</Button>
-          ) },
-        ]} />
-      )}
-      <AssignLoadModal job={job} item={editing} onClose={() => setEditing(null)} onDone={(message) => { setEditing(null); onToast(message); }} />
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const { confirm, dialog } = useConfirm();
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const deadline = award?.deadline ? Date.parse(award.deadline) : NaN;
+  const seconds = Number.isFinite(deadline) ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
+  async function remove(item) {
+    setBusy(true);
+    try { await cancel({ awardId: award.id, loadId: item.id }).unwrap(); onToast('Driver removed. Assign another driver to this load.'); }
+    catch (err) { onToast(getApiErrorMessage(err), 'error'); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <SectionCard title="Loads & Drivers" description={seconds === null ? undefined : `Assignment time remaining: ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`} pad="none">
+      {isLoading ? <SkeletonRow columns={4} /> : error ? <LoadError error={error} what="award loads" onRetry={refetch} compact /> : !award ? <NotAvailable /> : !award.loads.length ? <EmptyState icon="container" title="No loads found" /> : <DataTable rows={award.loads} rowKey={(i) => i.id} columns={[
+        { key: 'load', header: 'Load', render: (i) => i.label ?? <NotAvailable /> },
+        { key: 'docs', header: 'Documents', render: (i) => { const docs = job.load?.find((load) => load.id === i.id)?.docs; return docs?.length ? <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{docs.map(([name, state]) => <Badge key={name} tone="neutral">{name}: {state}</Badge>)}</span> : <NotAvailable />; } },
+        { key: 'status', header: 'Status', render: (i) => <span><Badge tone={i.status === 'DRIVER_REJECTED' ? 'danger' : 'neutral'}>{labels[i.status] ?? i.status ?? <NotAvailable />}</Badge>{i.reason && <span className="tk-meta" style={{ display: 'block' }}>{i.reason}</span>}</span> },
+        { key: 'driver', header: 'Driver · Truck', render: (i) => <span style={{ display: 'grid' }}><span>{i.driverName ?? <NotAvailable />}</span><span className="tk-meta">{i.plate ?? <NotAvailable />}</span></span> },
+        { key: 'actions', header: 'Actions', render: (i) => <span style={{ display: 'flex', gap: 6 }}>{(i.actions.canAssign || i.actions.canReassign) && <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(i)}>{i.actions.canReassign ? 'Change' : 'Assign'}</Button>}{i.actions.canCancel && <Button size="sm" variant="outline" disabled={busy} onClick={() => confirm({ title: 'Remove this driver?', body: 'The load stays on this award and will need another driver. Escrow remains unchanged.', confirmLabel: 'Remove driver', onConfirm: () => remove(i) })}>Remove driver</Button>}</span> },
+      ]} />}
     </SectionCard>
-  );
+    {editing && <AssignLoadModal key={editing.id} awardId={award.id} item={editing} onClose={() => setEditing(null)} onDone={(message) => { setEditing(null); onToast(message); }} />}
+    {dialog}
+  </>;
 }

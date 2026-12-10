@@ -1,18 +1,18 @@
 'use client';
 
 import { useId, useRef, useState } from 'react';
-import { Banner, Button, Modal, Textarea, TextField } from '../ds';
+import { Button, Modal, Textarea, TextField } from '../ds';
 import { FileDrop } from './FileDrop';
 import styles from './MaintenanceModal.module.css';
 import {
   useCancelFleetMaintenanceMutation, useSubmitFleetMaintenanceCompletionMutation,
-  useLazyExportFleetMaintenanceQuery, useStartFleetMaintenanceMutation,
+  useLazyExportFleetMaintenanceQuery, useStartFleetMaintenanceMutation, useUploadFleetMaintenanceReportMutation,
 } from '../store/features/fleet/fleetApi';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 
 const ACTIONS = {
   start: { title: 'Start Maintenance', submit: 'Start Maintenance', busy: 'Starting…', icon: 'circle-play', message: 'Maintenance started.' },
-  complete: { title: 'Record Completed Service', submit: 'Submit for Verification', busy: 'Submitting…', icon: 'send', message: 'Service submitted. Trukkas will verify it and clear any restriction.' },
+  complete: { title: 'Record Completed Service', submit: 'Record Completion', busy: 'Submitting…', icon: 'send', message: 'Maintenance completion recorded.' },
   cancel: { title: 'Cancel Maintenance', submit: 'Cancel Maintenance', busy: 'Cancelling…', icon: 'ban', message: 'Maintenance cancelled.' },
 };
 
@@ -23,8 +23,11 @@ export function MaintenanceActionModal({ record, action, onClose, onDone }: { re
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const uploadedFile = useRef<File | null>(null);
+  const uncertainFile = useRef<File | null>(null);
   const [start] = useStartFleetMaintenanceMutation();
   const [complete] = useSubmitFleetMaintenanceCompletionMutation();
+  const [uploadReport] = useUploadFleetMaintenanceReportMutation();
   const [cancel] = useCancelFleetMaintenanceMutation();
   const config = ACTIONS[action];
   const set = (key: string) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft((value) => ({ ...value, [key]: event.target.value }));
@@ -38,8 +41,18 @@ export function MaintenanceActionModal({ record, action, onClose, onDone }: { re
     try {
       if (action === 'start') await start(identity).unwrap();
       else if (action === 'complete') {
-        const result = await complete({ ...identity, ...draft, invoice: draft.invoice[0]?.file }).unwrap();
-        onDone(result.invoiceSkipped ? 'Service recorded. Invoice upload and Trukkas verification switch on soon; keep the invoice on file.' : config.message);
+        const file = draft.invoice[0]?.file;
+        if (file && uncertainFile.current === file) throw new Error('The upload could not be confirmed. Check the maintenance record before trying again.');
+        if (file && uploadedFile.current !== file) {
+          try { await uploadReport({ id: record.id, file }).unwrap(); uploadedFile.current = file; }
+          catch (err) {
+            const status = typeof err === 'object' && err !== null && 'status' in err ? err.status : null;
+            if (typeof status !== 'number' || ![400, 401, 403, 404, 413].includes(status)) uncertainFile.current = file;
+            throw err;
+          }
+        }
+        await complete({ ...identity, ...draft }).unwrap();
+        onDone(config.message);
         return;
       }
       else await cancel({ ...identity, reason: draft.reason }).unwrap();
@@ -51,7 +64,7 @@ export function MaintenanceActionModal({ record, action, onClose, onDone }: { re
   if (!record || !config) return null;
   return (
     <Modal open title={config.title} description={record.reference + ' · ' + record.truckPlate} width={action === 'complete' ? 620 : 520} onClose={close}
-      footer={<><Button variant="outline" disabled={busy} onClick={close}>Back</Button><Button form={formId} type="submit" variant={action === 'cancel' ? 'danger' : 'primary'} icon={config.icon} disabled={busy || (action === 'complete' && (!draft.completedAt || !draft.odometerKm || !draft.actualCost || !draft.workshop.trim() || !draft.workPerformed.trim() || !draft.invoice.length))}>{busy ? config.busy : config.submit}</Button></>}>
+      footer={<><Button variant="outline" disabled={busy} onClick={close}>Back</Button><Button form={formId} type="submit" variant={action === 'cancel' ? 'danger' : 'primary'} icon={config.icon} disabled={busy || (action === 'complete' && (!draft.completedAt || !draft.odometerKm || !draft.actualCost || !draft.workshop.trim() || !draft.workPerformed.trim()))}>{busy ? config.busy : config.submit}</Button></>}>
       <form id={formId} onSubmit={submit} style={{ display: 'grid', gap: 16 }}>
         <p className="tk-meta" style={{ margin: 0 }}>{action === 'start'
           ? 'The truck is unavailable for new jobs while it is in the workshop, until the completed service is recorded.'
@@ -73,8 +86,7 @@ export function MaintenanceActionModal({ record, action, onClose, onDone }: { re
                 <TextField label="Or by date" type="date" min={draft.completedAt || today} value={draft.nextDueDate} onChange={set('nextDueDate')} disabled={busy} />
               </div>
             </div>
-            <FileDrop label="Invoice or service document" hint="PDF, JPG or PNG up to 10 MB" accept="application/pdf,image/jpeg,image/png,image/webp" files={draft.invoice} onChange={(files) => setDraft((value) => ({ ...value, invoice: files }))} />
-            <Banner tone="info" title="Trukkas verifies every completed service">If this truck is blocked for maintenance, it becomes eligible for jobs again once the record is verified.</Banner>
+            <FileDrop label="Invoice or service document (optional)" hint="PDF, JPG, PNG or WebP up to 10 MB" accept="application/pdf,image/jpeg,image/png,image/webp" files={draft.invoice} onChange={(files) => setDraft((value) => ({ ...value, invoice: files }))} />
           </>
         )}
         {action === 'cancel' && <Textarea label="Reason (optional)" rows={4} maxLength={500} value={draft.reason} onChange={set('reason')} disabled={busy} />}

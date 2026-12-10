@@ -9,6 +9,7 @@ import { MAINTENANCE_STATUS_TONE } from '../store/features/fleet/fleetContracts'
 import { RequirementList, TruckRestrictionBanner } from '../components/MaintenanceCompliance';
 import { MaintenanceModal } from '../components/MaintenanceModal';
 import { MaintenanceActionModal, MaintenanceExportButton } from '../components/MaintenanceActions';
+import { MaintenanceReports } from '../components/MaintenanceReports';
 import { getApiErrorMessage } from '../store/api/getApiErrorMessage';
 import { useToast } from '../components/Toast';
 import { formatNaira } from '../mock/format';
@@ -28,6 +29,7 @@ export function VehicleMaintenance() {
   const [updateVehicle, { isLoading: savingReminders }] = useUpdateFleetVehicleMutation();
   const updatingReminders = useRef(false);
   const [action, setAction] = useState(null);
+  const [reportRecord, setReportRecord] = useState(null);
   const showToast = useToast();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
@@ -142,12 +144,13 @@ export function VehicleMaintenance() {
           { key: 'cost', header: 'Cost (₦)', render: (m) => money(m.cost) },
           { key: 'status', header: 'Status', render: (m) => <span style={{ display: 'grid', gap: 2 }}><Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>{m.status === 'Declined' && m.rejectionReason && <span className="tk-meta">{m.rejectionReason}</span>}{m.returnReason && m.status === 'In Progress' && <span className="tk-meta" style={{ color: 'var(--tk-danger)' }}>Sent back: {m.returnReason}</span>}</span> },
           { key: 'nextDue', header: 'Next Due', render: (m) => m.nextDue || '—' },
-          { key: 'actions', header: 'Actions', render: (m) => m.canEdit || m.canStart || m.canComplete || m.canCancel ? (
+          { key: 'actions', header: 'Actions', render: (m) => (
             <span style={{ position: 'relative' }}>
               <Button size="sm" variant="outline" icon="ellipsis" aria-label={`Actions for ${m.serviceType || 'maintenance record'}`} aria-haspopup="menu" aria-expanded={rowMenu === m.id} disabled={!!action} onClick={() => setRowMenu(rowMenu === m.id ? null : m.id)} />
               {rowMenu === m.id && (
                 <span style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 'var(--tk-z-dropdown)' }}>
                   <DropdownMenu width={190} label="Maintenance actions" onClose={() => setRowMenu(null)} items={[
+                    { label: 'Reports', icon: 'file-text', onClick: () => { setRowMenu(null); setReportRecord(m); } },
                     ...(m.canStart ? [{ label: 'Start Maintenance', icon: 'circle-play', onClick: () => { setRowMenu(null); setAction({ kind: 'start', record: m }); } }] : []),
                     ...(m.canComplete ? [{ label: 'Record Completion', icon: 'clipboard-check', onClick: () => { setRowMenu(null); setAction({ kind: 'complete', record: m }); } }] : []),
                     { label: 'Edit Record', icon: 'pencil', onClick: () => {
@@ -160,11 +163,12 @@ export function VehicleMaintenance() {
                 </span>
               )}
             </span>
-          ) : '—' },
+          ) },
         ]} />
       )}
       {scheduleOpen && <MaintenanceModal key={`${editingRecord?.id ?? ''}-${requirement?.id ?? ''}`} open onClose={() => { setScheduleOpen(false); setEditingRecord(null); setRequirement(null); }} onDone={showToast} truckId={truck.id} record={editingRecord} requirement={requirement} />}
       {action && <MaintenanceActionModal key={action.kind + '-' + action.record.id} record={action.record} action={action.kind} onClose={() => setAction(null)} onDone={(message) => { setAction(null); showToast(message); }} />}
+      {reportRecord && <MaintenanceReports record={reportRecord} onClose={() => setReportRecord(null)} />}
     </VehicleDetailFrame>
   );
 }

@@ -7,6 +7,7 @@ import { getSocketTicketAction } from '../../../lib/realtime/actions';
 import { baseApi } from '../../api/baseApi';
 import { jobsApi } from '../jobs/jobsApi';
 import { notificationsApi } from './notificationsApi';
+import { showToast } from '../../../components/Toast';
 import type { AppDispatch, AppStore, RootState } from '../../store';
 
 // Public origin of the socket server (no path, no secret). The browser connects here directly,
@@ -18,8 +19,7 @@ const POLL_MS = 30_000;
 
 // Jobs and bids change the lists, the dashboard and the bell.
 // assignment_deadline_warning comes 5 minutes before a won job's driver deadline; assignment_expired when it passed.
-const JOB_EVENTS = ['job.new', 'job.bid_accepted', 'job.bid_declined', 'job.expired', 'job.unavailable', 'job.price_changed', 'job.status_changed',
-  'job.assignment_deadline_warning', 'job.assignment_expired'];
+const JOB_EVENTS = ['job.new', 'job.bid_accepted', 'job.bid_declined', 'job.bid_expired', 'job.expired', 'job.unavailable', 'job.price_changed', 'job.status_changed', 'job.item_assignment', 'job.assignment_deadline_warning', 'job.assignment_expired', 'award.load_updated'];
 
 interface AccountParts {
   companyId?: string;
@@ -61,7 +61,7 @@ export function NotificationLiveUpdates() {
         dispatch(notificationsApi.util.invalidateTags(['Notifications', 'CompanyDashboard']));
         // Announcements arrive as notifications; refresh the Announcements tab and banner too.
         dispatch(baseApi.util.invalidateTags(['CompanyAnnouncements'] as never));
-        dispatch(jobsApi.util.invalidateTags(['CompanyJobs']));
+        dispatch(jobsApi.util.invalidateTags(['CompanyJobs', 'CompanyTrips', 'CompanyTrip']));
       }, 200);
     };
     const startPolling = () => {
@@ -110,8 +110,15 @@ export function NotificationLiveUpdates() {
       ] as never));
     });
     for (const event of JOB_EVENTS) {
-      socket.on(event, () => {
-        if (accepted) refresh();
+      socket.on(event, (message) => {
+        if (!accepted || !current()) return;
+        refresh();
+        if (event === 'job.price_changed' && typeof message?.baseDelivery === 'number'
+          && Number.isFinite(message.baseDelivery) && typeof message?.previousBaseDelivery === 'number'
+          && Number.isFinite(message.previousBaseDelivery) && message.baseDelivery > message.previousBaseDelivery) {
+          const jobNumber = typeof message.jobNumber === 'string' ? message.jobNumber.trim() : '';
+          showToast(jobNumber ? `The forwarder raised the price for ${jobNumber}.` : 'A forwarder raised the price of a job.', 'info');
+        }
       });
     }
     socket.on('disconnect', () => {

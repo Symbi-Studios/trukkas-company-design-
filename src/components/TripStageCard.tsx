@@ -73,9 +73,7 @@ export function TripStageCard({ trip, onDispatch, onReassign }) {
           {stage.next && <span className="tk-meta">{stage.next}</span>}
           {(stage.key === 'AWAITING_DISPATCH' || stage.key === 'AWAITING_DRIVER') && (
             <span style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-              {stage.key === 'AWAITING_DISPATCH'
-                ? <Button size="sm" icon="truck" onClick={onDispatch}>Dispatch a Driver</Button>
-                : <Button size="sm" variant="outline" icon="repeat" onClick={onReassign}>Change Driver</Button>}
+              <Button size="sm" variant="outline" icon="truck" onClick={onDispatch}>Manage load assignments</Button>
             </span>
           )}
         </div>

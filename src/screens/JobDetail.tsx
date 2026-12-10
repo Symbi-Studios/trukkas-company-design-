@@ -145,19 +145,7 @@ function DispatchCard({ job, summary, onDispatch, onReassign }) {
           <LabelValue layout="stack" label="Delivered" value={fraction(summary.completed, summary.required)} />
           <LabelValue layout="stack" label="Still to dispatch" value={summary.remaining} valueTone={summary.remaining == null ? undefined : summary.remaining ? 'var(--tk-warning)' : 'var(--tk-success)'} />
         </div>
-        {job.awaitingDriver && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <Badge tone="purple">Waiting for {job.driverName ?? 'the driver'} to accept</Badge>
-            <Button size="sm" variant="outline" icon="repeat" onClick={onReassign}>Change Driver</Button>
-          </div>
-        )}
-        {job.status === 'In Progress' && !job.awaitingDriver && (job.multiTruck ? (
-          <span className="tk-meta">{done ? 'Every load has a driver.' : `Give each ${job.category === 'Break-bulk' ? 'rack' : 'container'} a driver in the list below${summary.remaining != null ? ` (${summary.remaining} left)` : ''}.`}</span>
-        ) : (
-          <Button size="lg" icon="truck" fullWidth disabled={done || !job.canDispatch} onClick={onDispatch}>
-            {done ? 'All trucks dispatched' : `Dispatch Truck${summary.remaining != null ? ` (${summary.remaining} left)` : ''}`}
-          </Button>
-        ))}
+        {job.status === 'In Progress' && <span className="tk-meta">Manage drivers and trucks for each load in the list.</span>}
       </div>
     </SectionCard>
   );
@@ -501,7 +489,6 @@ export function JobDetail({ apiJobId } = {}) {
             <SectionCard
               title={`Trips for this Job${jobTrips?.length != null ? ` (${jobTrips.length})` : ''}`}
               description={[when(fraction(summary.dispatched, summary.required), (f) => `${f} trucks dispatched`), when(summary.completed, (n) => `${n} delivered`)].filter(Boolean).join(' · ') || undefined}
-              action={job.status === 'In Progress' && job.canDispatch && summary.remaining > 0 && <Button size="sm" icon="plus" onClick={() => setDispatchOpen(true)}>Dispatch Truck</Button>}
               pad="none"
             >
               {tripsLoading ? <SkeletonRow columns={4} /> : tripsError ? <LoadError icon="route" what="trips" error={tripsError} compact /> : jobTrips === null ? <NotAvailable /> : jobTrips.length === 0 ? (

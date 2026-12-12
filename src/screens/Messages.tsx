@@ -76,7 +76,8 @@ function DriverInbox({ query }: { query: Loaded<Conversation[]> }) {
   const [onlyUnread, setOnlyUnread] = useState(false);
   const all = query.currentData;
   const requested = params.get('trip');
-  const selected = all?.find((c) => c.tripId === requested) ?? null;
+  const requestedDriver = params.get('driver');
+  const selected = all?.find((c) => c.tripId === requested && (!requestedDriver || c.driver.id === requestedDriver)) ?? null;
   const [mobileThread, setMobileThread] = useState(Boolean(requested));
 
   const shown = useMemo(() => {
@@ -88,12 +89,12 @@ function DriverInbox({ query }: { query: Loaded<Conversation[]> }) {
 
   // Desktop opens the newest conversation; phones start on the list.
   useEffect(() => {
-    if (!requested && all?.length) navigate(`/messages?trip=${encodeURIComponent(all[0].tripId)}`, { replace: true });
+    if (!requested && all?.length) navigate(`/messages?trip=${encodeURIComponent(all[0].tripId)}&driver=${encodeURIComponent(all[0].driver.id)}`, { replace: true });
   }, [requested, all, navigate]);
 
   function open(c: Conversation) {
     setMobileThread(true);
-    navigate(`/messages?trip=${encodeURIComponent(c.tripId)}`, { replace: true });
+    navigate(`/messages?trip=${encodeURIComponent(c.tripId)}&driver=${encodeURIComponent(c.driver.id)}`, { replace: true });
   }
 
   if (query.error && !all) return <div className={styles.inbox}><LoadError icon="messages-square" what="your driver chats" error={query.error} onRetry={query.refetch} /></div>;
@@ -109,7 +110,7 @@ function DriverInbox({ query }: { query: Loaded<Conversation[]> }) {
     return (
       <div className={styles.inboxEmpty}>
         <EmptyState icon="messages-square" title="No driver chats yet"
-          description="A private chat opens for each trip as soon as you assign a driver to it."
+          description="Your driver conversations will appear here once a message is sent."
           action={<Button variant="secondary" onClick={() => navigate('/my-jobs')}>Go to My Jobs</Button>} />
       </div>
     );
@@ -119,7 +120,7 @@ function DriverInbox({ query }: { query: Loaded<Conversation[]> }) {
     <div role="group" aria-label={title}>
       <p className={styles.listHeading}>{title}</p>
       {items.map((c) => (
-        <button key={c.tripId} type="button" className={styles.row} aria-current={selected?.tripId === c.tripId ? 'true' : undefined} onClick={() => open(c)}>
+        <button key={c.conversationId} type="button" className={styles.row} aria-current={selected?.conversationId === c.conversationId ? 'true' : undefined} onClick={() => open(c)}>
           <Avatar name={c.driver.name ?? ''} src={c.driver.avatarUrl ?? undefined} size={36} />
           <span className={styles.rowMain}>
             <span className={styles.rowTop}>
@@ -158,7 +159,7 @@ function DriverInbox({ query }: { query: Loaded<Conversation[]> }) {
         </div>
       </aside>
       <section className={styles.thread} aria-label="Conversation">
-        {selected ? <Thread key={selected.tripId} conversation={selected} onBack={() => setMobileThread(false)} />
+        {selected ? <Thread key={selected.conversationId} conversation={selected} onBack={() => setMobileThread(false)} />
           : <div className={styles.threadEmpty}><Icon name="messages-square" size={28} /><p>Choose a chat to read it.</p></div>}
       </section>
     </div>
@@ -183,7 +184,7 @@ function Thread({ conversation: c, onBack }: { conversation: Conversation; onBac
     const key = unreadIds.join(',');
     if (!key || marking.current === key) return;
     marking.current = key;
-    markRead({ tripId: c.tripId, ids: unreadIds }).unwrap().catch(() => { marking.current = ''; });
+    markRead({ tripId: c.tripId, driverId: c.driver.id }).unwrap().catch(() => { marking.current = ''; });
   }, [unreadIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the newest message in view.
@@ -197,7 +198,7 @@ function Thread({ conversation: c, onBack }: { conversation: Conversation; onBac
     if (!body || sending) return;
     setError('');
     try {
-      await send({ tripId: c.tripId, content: body }).unwrap();
+      await send({ tripId: c.tripId, driverId: c.driver.id, content: body }).unwrap();
       setDraft('');
     } catch (failure) {
       setError(getApiErrorMessage(failure));
@@ -228,7 +229,7 @@ function Thread({ conversation: c, onBack }: { conversation: Conversation; onBac
 
       <div ref={scroller} className={styles.messages} aria-live="polite">
         {thread.error && !thread.currentData && <LoadError compact what="the latest messages" error={thread.error} onRetry={thread.refetch} />}
-        {messages.length === 0 ? (
+        {thread.isLoading && !thread.currentData ? <Skeleton width="80%" height={36} /> : messages.length === 0 && !thread.error ? (
           <div className={styles.threadEmpty}>
             <Icon name="message-circle" size={28} />
             <p>No messages yet. Say hello to {name}, or share pickup details for {c.tripNumber ?? 'this trip'}.</p>

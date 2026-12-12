@@ -61,6 +61,7 @@ export function NotificationLiveUpdates() {
         dispatch(notificationsApi.util.invalidateTags(['Notifications', 'CompanyDashboard']));
         // Announcements arrive as notifications; refresh the Announcements tab and banner too.
         dispatch(baseApi.util.invalidateTags(['CompanyAnnouncements'] as never));
+        dispatch(baseApi.util.invalidateTags(['CompanyConversations', 'CompanyThread', 'CompanyMessageUnread'] as never));
         dispatch(jobsApi.util.invalidateTags(['CompanyJobs', 'CompanyTrips', 'CompanyTrip']));
       }, 200);
     };
@@ -108,6 +109,14 @@ export function NotificationLiveUpdates() {
         'CompanyWallet', 'CompanyWalletTransactions', 'CompanyAnalytics', 'CompanyPayouts',
         { type: 'CompanyWalletTransaction', id: message.transactionId },
       ] as never));
+    });
+    socket.on('chat.message', (message) => {
+      if (!accepted || !current() || typeof message?.conversationId !== 'string' || !message.conversationId.trim()) return;
+      dispatch(baseApi.util.invalidateTags(['CompanyConversations', 'CompanyThread', 'CompanyMessageUnread'] as never));
+    });
+    socket.on('chat.read', (message) => {
+      if (!accepted || !current() || typeof message?.jobId !== 'string') return;
+      dispatch(baseApi.util.invalidateTags(['CompanyConversations', 'CompanyThread', 'CompanyMessageUnread'] as never));
     });
     for (const event of JOB_EVENTS) {
       socket.on(event, (message) => {

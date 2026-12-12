@@ -2,9 +2,7 @@ import type { BaseQueryApi } from '@reduxjs/toolkit/query';
 import { baseApi, unwrapApiResponseData } from '../../api/baseApi';
 
 /*
- * Company ↔ driver chat (one private thread per trip) and Trukkas announcements.
- * There is no conversation-list endpoint, so the inbox reads the company's trips and
- * each trip's thread. Forwarders never take part (no forwarder contact in the app).
+ * Company ↔ driver chat and Trukkas announcements.
  */
 
 type Row = Record<string, unknown>;
@@ -43,7 +41,8 @@ async function allPages(api: BaseQueryApi, run: RunQuery, url: string, key: stri
     const data = object(unwrapApiResponseData(result.data));
     const rows = list(data?.[key]), pagination = object(data?.pagination), total = count(pagination?.totalPages);
     if (!rows || total === null) return unavailable(`The API did not return valid ${key}.`);
-    pages = Math.min(total, 50);
+    if (total > 500 || count(pagination?.page) !== page) return unavailable(`The API did not return a complete ${key} collection.`);
+    pages = total;
     items.push(...rows);
   }
   return { data: items };
@@ -53,6 +52,7 @@ async function allPages(api: BaseQueryApi, run: RunQuery, url: string, key: stri
 
 export interface ChatMessage { id: string; mine: boolean; body: string; attachmentUrl: string | null; read: boolean; createdAt: string | null }
 export interface Conversation {
+  conversationId: string;
   tripId: string;
   tripNumber: string | null;
   status: string | null;
@@ -85,18 +85,18 @@ function threadView(rows: Row[], driverId: string) {
   return (messages as ChatMessage[]).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
 }
 
-function conversationView(trip: Row, rows: Row[]): Conversation | null {
-  const driver = object(trip.driver), driverId = text(driver?.id), tripId = text(trip.id);
-  if (!driverId || !tripId) return null;
-  const messages = threadView(rows, driverId);
-  if (!messages) return null;
-  const status = text(trip.status), last = messages.at(-1) ?? null;
+function conversationView(trip: Row): Conversation | null {
+  const driver = object(trip.driver), driverId = text(driver?.id), tripId = text(trip.tripId), conversationId = text(trip.conversationId);
+  const unread = count(trip.unreadCount), lastRow = object(trip.lastMessage);
+  if (!driverId || !tripId || !conversationId || unread === null || !lastRow) return null;
+  const last = messageView(lastRow, driverId);
+  if (!last) return null;
+  const status = text(trip.tripStatus) ?? text(trip.jobStatus);
   return {
-    tripId, tripNumber: text(trip.tripNumber) ?? text(trip.jobNumber), status, open: !!status && !CLOSED.includes(status),
-    origin: text(trip.origin), destination: text(trip.destination), truckPlate: text(trip.truckPlate),
-    driver: { id: driverId, name: text(driver?.name) ?? text(trip.driverName), avatarUrl: text(driver?.avatarUrl) },
-    messages, last, unread: messages.filter((message) => !message.mine && !message.read).length,
-    activityAt: last?.createdAt ?? iso(trip.acceptedAt) ?? iso(trip.createdAt),
+    conversationId, tripId, tripNumber: text(trip.jobNumber), status, open: trip.driverOnTrip === true && !!status && !CLOSED.includes(status),
+    origin: null, destination: null, truckPlate: text(object(trip.truck)?.plateNumber),
+    driver: { id: driverId, name: text(driver?.name), avatarUrl: text(driver?.avatarUrl) },
+    messages: [], last, unread, activityAt: last.createdAt,
   };
 }
 
@@ -147,24 +147,11 @@ export const messagesApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyConv
       async queryFn(_arg, api, _options, baseQuery) {
         const run = companyQuery(api, baseQuery as RunQuery);
         if (!run) return signedOut;
-        const trips = await allPages(api, run, '/company/trips', 'trips');
-        if ('error' in trips) return trips as never;
-        const withDriver = trips.data.filter((trip) => text(object(trip.driver)?.id) && text(trip.id));
-        const conversations: Conversation[] = [];
-        for (let offset = 0; offset < withDriver.length; offset += 4) {
-          const batch = await Promise.all(withDriver.slice(offset, offset + 4).map(async (trip) => {
-            const thread = await allPages(api, run, `/company/trips/${encodeURIComponent(trip.id as string)}/messages`, 'messages');
-            if ('error' in thread) return thread;
-            const view = conversationView(trip, thread.data);
-            return view ? { data: view } : unavailable('The API did not return a valid conversation.');
-          })) as ({ data: Conversation } | { error: unknown })[];
-          for (const item of batch) {
-            if ('error' in item) return item as never;
-            conversations.push(item.data);
-          }
-        }
-        conversations.sort((a, b) => (b.activityAt ?? '').localeCompare(a.activityAt ?? ''));
-        return { data: conversations };
+        const result = await allPages(api, run, '/company/conversations', 'conversations');
+        if ('error' in result) return result as never;
+        const conversations = result.data.map(conversationView);
+        if (conversations.some((c) => !c) || new Set(conversations.map((c) => c?.conversationId)).size !== conversations.length) return unavailable('The API did not return valid conversations.');
+        return { data: conversations as Conversation[] };
       },
       providesTags: ['CompanyConversations'],
     }),
@@ -172,20 +159,20 @@ export const messagesApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyConv
       async queryFn({ tripId, driverId }, api, _options, baseQuery) {
         const run = companyQuery(api, baseQuery as RunQuery);
         if (!run) return signedOut;
-        const thread = await allPages(api, run, `/company/trips/${encodeURIComponent(tripId)}/messages`, 'messages');
+        const thread = await allPages(api, run, `/company/trips/${encodeURIComponent(tripId)}/messages`, 'messages', { driverId });
         if ('error' in thread) return thread as never;
         const view = threadView(thread.data, driverId);
         return view ? { data: view } : unavailable('The API did not return a valid conversation.');
       },
       providesTags: (_result, _error, { tripId }) => [{ type: 'CompanyThread', id: tripId }],
     }),
-    sendDriverMessage: builder.mutation<{ id: string }, { tripId: string; content: string }>({
-      async queryFn({ tripId, content }, api, _options, baseQuery) {
+    sendDriverMessage: builder.mutation<{ id: string }, { tripId: string; driverId: string; content: string }>({
+      async queryFn({ tripId, driverId, content }, api, _options, baseQuery) {
         const run = companyQuery(api, baseQuery as RunQuery);
         if (!run) return signedOut;
         const body = content.trim();
         if (!body || body.length > 500) return unavailable('Write a message of 500 characters or fewer.');
-        const result = await run({ url: `/company/trips/${encodeURIComponent(tripId)}/messages`, method: 'POST', body: { content: body } });
+        const result = await run({ url: `/company/trips/${encodeURIComponent(tripId)}/messages`, method: 'POST', body: { content: body, driverId } });
         if (result.error) return { error: result.error };
         const id = text(object(unwrapApiResponseData(result.data))?.id);
         return id ? { data: { id } } : unavailable('The API did not confirm the message. Check the conversation before sending it again.');
@@ -193,15 +180,13 @@ export const messagesApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyConv
       // Sends are never retried automatically: a lost answer could still have delivered the message.
       invalidatesTags: (_result, _error, { tripId }) => [{ type: 'CompanyThread', id: tripId }, 'CompanyConversations', 'CompanyTripMessages' as never],
     }),
-    markMessagesRead: builder.mutation<true, { tripId: string; ids: string[] }>({
-      async queryFn({ ids }, api, _options, baseQuery) {
+    markMessagesRead: builder.mutation<true, { tripId: string; driverId: string }>({
+      async queryFn({ tripId, driverId }, api, _options, baseQuery) {
         const run = companyQuery(api, baseQuery as RunQuery);
         if (!run) return signedOut;
-        for (const id of ids) {
-          const result = await run({ url: `/messaging/messages/${encodeURIComponent(id)}/read`, method: 'PATCH' });
-          if (result.error) return { error: result.error };
-        }
-        return { data: true };
+        const result = await run({ url: `/messaging/jobs/${encodeURIComponent(tripId)}/conversation/read`, method: 'PATCH', params: { with: driverId } });
+        if (result.error) return { error: result.error };
+        return count(object(unwrapApiResponseData(result.data))?.updated) !== null ? { data: true } : unavailable('The API did not confirm read status.');
       },
       invalidatesTags: (_result, _error, { tripId }) => [{ type: 'CompanyThread', id: tripId }, 'CompanyConversations', 'CompanyMessageUnread'],
     }),
@@ -209,9 +194,9 @@ export const messagesApi = baseApi.enhanceEndpoints({ addTagTypes: ['CompanyConv
       async queryFn(_arg, api, _options, baseQuery) {
         const run = companyQuery(api, baseQuery as RunQuery);
         if (!run) return signedOut;
-        const result = await run('/messaging/unread-count');
+        const result = await run({ url: '/company/conversations', params: { page: 1, limit: 1 } });
         if (result.error) return { error: result.error };
-        const value = count(object(unwrapApiResponseData(result.data))?.unreadCount);
+        const value = count(object(object(unwrapApiResponseData(result.data))?.summary)?.unreadMessages);
         return value === null ? unavailable('The API did not return an unread count.') : { data: value };
       },
       providesTags: ['CompanyMessageUnread'],
